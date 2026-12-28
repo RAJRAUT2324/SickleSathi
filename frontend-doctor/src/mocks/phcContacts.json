@@ -1,0 +1,23 @@
+[
+  {
+    "phc": "PHC Mul",
+    "district": "Chandrapur (Demo)",
+    "phone": "+917174200101",
+    "medicalOfficer": "Dr. Anjali Deshmukh",
+    "villages": ["Saoli", "Rajgad"]
+  },
+  {
+    "phc": "PHC Ballarpur",
+    "district": "Chandrapur (Demo)",
+    "phone": "+917172200202",
+    "medicalOfficer": "Dr. Rajesh Kulkarni",
+    "villages": ["Bamni", "Visapur"]
+  },
+  {
+    "phc": "PHC Kurkheda",
+    "district": "Gadchiroli (Demo)",
+    "phone": "+917139200303",
+    "medicalOfficer": "Dr. Meena Gavit",
+    "villages": ["Palasgad", "Wadsa"]
+  }
+]

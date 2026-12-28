@@ -1,0 +1,26 @@
+[
+  {
+    "id": "aud-003",
+    "userId": "Dr. Anjali Deshmukh",
+    "action": "UPDATE_RULES",
+    "entity": "rules:v3",
+    "summary": "Confirmed illustrative weights for district pilot review; aligned persistent fever bonus to +1.",
+    "at": "2026-12-10T10:15:00Z"
+  },
+  {
+    "id": "aud-002",
+    "userId": "Dr. Rajesh Kulkarni",
+    "action": "UPDATE_RULES",
+    "entity": "rules:v2",
+    "summary": "Added severe illness in a child under 2 to red-flag override list.",
+    "at": "2026-11-22T14:40:00Z"
+  },
+  {
+    "id": "aud-001",
+    "userId": "Dr. Anjali Deshmukh",
+    "action": "CREATE_RULES",
+    "entity": "rules:v1",
+    "summary": "Initial illustrative scoring ruleset seeded for synthetic demo.",
+    "at": "2026-10-01T09:00:00Z"
+  }
+]

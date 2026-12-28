@@ -1,0 +1,36 @@
+{
+  "id": "rules-v3",
+  "version": 3,
+  "thresholds": {
+    "lowMax": 3,
+    "moderateMax": 6,
+    "highMin": 7
+  },
+  "weights": [
+    { "key": "fever_days_ge_1", "label": "Fever (1+ days)", "category": "Symptoms", "condition": "fever_days >= 1", "points": 3 },
+    { "key": "fever_days_ge_3", "label": "Persistent fever (3+ days additional)", "category": "Symptoms", "condition": "fever_days >= 3", "points": 1 },
+    { "key": "pain_1_3", "label": "Pain severity 1–3", "category": "Pain", "condition": "severity 1–3", "points": 1 },
+    { "key": "pain_4_6", "label": "Pain severity 4–6", "category": "Pain", "condition": "severity 4–6", "points": 2 },
+    { "key": "pain_7_plus", "label": "Pain severity 7–10", "category": "Pain", "condition": "severity >= 7", "points": 3 },
+    { "key": "low_fluid", "label": "Low fluid intake", "category": "Hydration", "condition": "low_fluid == true", "points": 2 },
+    { "key": "recent_infection", "label": "Recent infection", "category": "Symptoms", "condition": "recent_infection == true", "points": 2 },
+    { "key": "missed_doses_ge_2", "label": "Missed doses (2+)", "category": "Continuity", "condition": "missed_doses >= 2", "points": 2 },
+    { "key": "days_since_visit_gt_30", "label": "Days since last visit >30", "category": "Follow-up", "condition": "days_since_visit > 30", "points": 1 },
+    { "key": "days_since_visit_gt_60", "label": "Days since last visit >60", "category": "Follow-up", "condition": "days_since_visit > 60", "points": 2 },
+    { "key": "prior_crises_ge_2", "label": "Prior crisis events (2+)", "category": "History", "condition": "prior_crises >= 2", "points": 2 },
+    { "key": "extreme_temperature", "label": "Extreme ambient temperature", "category": "Environment", "condition": "extreme_temperature == true", "points": 1 },
+    { "key": "pallor_or_yellow_eyes", "label": "Pallor or yellow eyes", "category": "Symptoms", "condition": "pallor_or_yellow_eyes == true", "points": 2 }
+  ],
+  "redFlags": [
+    { "key": "chest_pain_breathlessness", "label": "Chest pain or breathlessness", "message": "Refer Immediately" },
+    { "key": "severe_abdominal_distension", "label": "Severe abdominal pain with distension", "message": "Refer Immediately" },
+    { "key": "pain_severe_pallor", "label": "Pain with severe pallor", "message": "Refer Immediately" },
+    { "key": "joint_swelling_redness", "label": "Joint swelling or redness", "message": "Refer Immediately" },
+    { "key": "severe_headache_limb_weakness", "label": "Severe headache or limb weakness", "message": "Refer Immediately" },
+    { "key": "stroke_signs", "label": "Stroke signs (speech/face/limb changes)", "message": "Refer Immediately" },
+    { "key": "any_fever_infection", "label": "Any fever or infection", "message": "Refer Immediately" },
+    { "key": "severe_illness_under_2", "label": "Severe illness in a child under 2", "message": "Refer Immediately" }
+  ],
+  "updatedBy": "Dr. Anjali Deshmukh",
+  "updatedAt": "2026-12-10T10:15:00Z"
+}
