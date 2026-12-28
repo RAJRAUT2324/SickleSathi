@@ -1,0 +1,208 @@
+import {
+  AuthUser,
+  CounselingResponse,
+  CreateEventPayload,
+  Household,
+  PatientDetail,
+  PatientEvent,
+  PriorityListItem,
+  Referral,
+  ReferralStatus,
+  RiskSnapshot,
+  TaskItem,
+  TaskStatus,
+} from '../types';
+import { offlineDb } from './db';
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+const AUTH_STORAGE_KEY = 'sicklesathi_asha_auth';
+
+export function getStoredAuth(): AuthUser | null {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as AuthUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAuth(auth: AuthUser): void {
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(auth));
+}
+
+export function clearAuth(): void {
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+}
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const auth = getStoredAuth();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (auth?.token) {
+    headers.Authorization = `Bearer ${auth.token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const errBody = await res.json();
+      if (errBody?.message) message = errBody.message;
+    } catch {
+      // ignore parse error
+    }
+    throw new Error(message);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  async login(username: string, password: string): Promise<AuthUser> {
+    const data = await apiFetch<AuthUser>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    saveAuth(data);
+    return data;
+  },
+
+  async recordConsent(patientId: string, purpose: string, granted: boolean) {
+    return apiFetch('/consents', {
+      method: 'POST',
+      body: JSON.stringify({ patientId, purpose, granted }),
+    });
+  },
+
+  async getPriorityList(village?: string, riskLevel?: string): Promise<PriorityListItem[]> {
+    const params = new URLSearchParams();
+    if (village && village !== 'ALL') params.set('village', village);
+    if (riskLevel && riskLevel !== 'ALL') params.set('riskLevel', riskLevel);
+    const qs = params.toString();
+    const list = await apiFetch<PriorityListItem[]>(`/priority-list${qs ? `?${qs}` : ''}`);
+    if (!village && !riskLevel) {
+      await offlineDb.cachedPriorityList.clear();
+      await offlineDb.cachedPriorityList.bulkPut(list);
+    }
+    return list;
+  },
+
+  async getPatientDetail(id: string): Promise<PatientDetail> {
+    return apiFetch<PatientDetail>(`/patients/${id}`);
+  },
+
+  async getPatientTimeline(id: string): Promise<{ patientId: string; events: PatientEvent[]; riskHistory: RiskSnapshot[] }> {
+    return apiFetch(`/patients/${id}/timeline`);
+  },
+
+  async createEvent(payload: CreateEventPayload) {
+    return apiFetch('/events', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async syncQueue(): Promise<{ syncedCount: number; skippedDuplicateCount: number; failedCount: number; priorityList: PriorityListItem[] }> {
+    const pending = await offlineDb.offlineQueue.toArray();
+    if (pending.length === 0) {
+      const list = await this.getPriorityList();
+      return { syncedCount: 0, skippedDuplicateCount: 0, failedCount: 0, priorityList: list };
+    }
+    const result = await apiFetch<{
+      syncedCount: number;
+      skippedDuplicateCount: number;
+      failedCount: number;
+      errors: string[];
+      priorityList: PriorityListItem[];
+    }>('/sync', {
+      method: 'POST',
+      body: JSON.stringify({ events: pending.map((q) => q.payload) }),
+    });
+
+    if (result.failedCount === 0) {
+      await offlineDb.offlineQueue.clear();
+    }
+    if (result.priorityList) {
+      await offlineDb.cachedPriorityList.clear();
+      await offlineDb.cachedPriorityList.bulkPut(result.priorityList);
+    }
+    return result;
+  },
+
+  async getTasks(status?: string, type?: string): Promise<TaskItem[]> {
+    const params = new URLSearchParams();
+    if (status && status !== 'ALL') params.set('status', status);
+    if (type && type !== 'ALL') params.set('type', type);
+    const qs = params.toString();
+    const list = await apiFetch<TaskItem[]>(`/tasks${qs ? `?${qs}` : ''}`);
+    await offlineDb.cachedTasks.clear();
+    await offlineDb.cachedTasks.bulkPut(list);
+    return list;
+  },
+
+  async updateTask(id: string, status: TaskStatus, notes?: string): Promise<TaskItem> {
+    return apiFetch<TaskItem>(`/tasks/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, notes }),
+    });
+  },
+
+  async getReferrals(): Promise<Referral[]> {
+    const list = await apiFetch<Referral[]>('/referrals');
+    await offlineDb.cachedReferrals.clear();
+    await offlineDb.cachedReferrals.bulkPut(list);
+    return list;
+  },
+
+  async createReferral(patientId: string, reason: string, notes?: string): Promise<Referral> {
+    return apiFetch<Referral>('/referrals', {
+      method: 'POST',
+      body: JSON.stringify({ patientId, reason, notes }),
+    });
+  },
+
+  async updateReferral(id: string, status: ReferralStatus, notes?: string): Promise<Referral> {
+    return apiFetch<Referral>(`/referrals/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, notes }),
+    });
+  },
+
+  async getHouseholds(village?: string): Promise<Household[]> {
+    const qs = village && village !== 'ALL' ? `?village=${encodeURIComponent(village)}` : '';
+    const list = await apiFetch<Household[]>(`/households${qs}`);
+    await offlineDb.cachedHouseholds.clear();
+    await offlineDb.cachedHouseholds.bulkPut(list);
+    return list;
+  },
+
+  async createHousehold(household: Omit<Household, 'id' | 'unscreenedMembers'>): Promise<Household> {
+    return apiFetch<Household>('/households', {
+      method: 'POST',
+      body: JSON.stringify(household),
+    });
+  },
+
+  async updatePregnancy(patientId: string, isPregnant: boolean, trimester: number | null) {
+    return apiFetch(`/patients/${patientId}/pregnancy`, {
+      method: 'PUT',
+      body: JSON.stringify({ isPregnant, trimester }),
+    });
+  },
+
+  async calculateCounseling(payload: {
+    person1Id?: string;
+    person2Id?: string;
+    status1: string;
+    status2: string;
+    consentPerson1: boolean;
+    consentPerson2: boolean;
+    referToCounselor: boolean;
+  }): Promise<CounselingResponse> {
+    return apiFetch<CounselingResponse>('/counseling/calculate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+};
