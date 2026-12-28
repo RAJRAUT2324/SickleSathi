@@ -1,0 +1,84 @@
+{
+  "model_version": "1.0.0-synthetic",
+  "target": "crisis_within_72h",
+  "feature_columns": [
+    "temperature_c",
+    "humidity",
+    "rainfall_mm",
+    "aqi",
+    "pm25",
+    "weather_change",
+    "hydration_status",
+    "pain_score",
+    "fatigue_level",
+    "body_temperature_c",
+    "spo2",
+    "physical_activity",
+    "fever_reported",
+    "infection_symptoms",
+    "previous_crises_12m",
+    "previous_hospitalizations",
+    "treatment_adherence",
+    "age",
+    "genotype"
+  ],
+  "numeric_features": [
+    "temperature_c",
+    "humidity",
+    "rainfall_mm",
+    "aqi",
+    "pm25",
+    "weather_change",
+    "hydration_status",
+    "pain_score",
+    "fatigue_level",
+    "body_temperature_c",
+    "spo2",
+    "physical_activity",
+    "fever_reported",
+    "infection_symptoms",
+    "previous_crises_12m",
+    "previous_hospitalizations",
+    "treatment_adherence",
+    "age"
+  ],
+  "categorical_features": [
+    "genotype"
+  ],
+  "categorical_values": {
+    "genotype": [
+      "HbSC",
+      "HbSS",
+      "HbS_beta_thal"
+    ]
+  },
+  "genotype_alias_map": {
+    "SS": "HbSS",
+    "HbSS": "HbSS",
+    "SC": "HbSC",
+    "HbSC": "HbSC",
+    "Sbeta0": "HbS_beta_thal",
+    "HbS_beta_thal": "HbS_beta_thal"
+  },
+  "numeric_medians": {
+    "temperature_c": 27.9,
+    "humidity": 59.9,
+    "rainfall_mm": 0.0,
+    "aqi": 89.0,
+    "pm25": 40.8,
+    "weather_change": 0.0,
+    "hydration_status": 0.0,
+    "pain_score": 3.0,
+    "fatigue_level": 1.0,
+    "body_temperature_c": 36.9,
+    "spo2": 94.4,
+    "physical_activity": 1.0,
+    "fever_reported": 0.0,
+    "infection_symptoms": 0.0,
+    "previous_crises_12m": 2.0,
+    "previous_hospitalizations": 1.0,
+    "treatment_adherence": 1.0,
+    "age": 22.0
+  },
+  "note": "Fitted on backend/models/sicklesathi_synthetic_20000_with_symptoms.csv using scikit-learn 1.8.0 (RandomForestClassifier pipeline). POST /predict accepts either these 19 exact model fields or the 13 ASHA portal domain fields (mapping equivalents and imputing uncollected features with numeric_medians)."
+}

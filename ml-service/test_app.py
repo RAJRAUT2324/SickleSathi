@@ -1,0 +1,71 @@
+from pathlib import Path
+from app import PredictRequest, health, load_artifacts, predict, state
+
+
+def test_health_and_predict_asha_domain_features():
+    load_artifacts()
+    h = health()
+    assert h["modelLoaded"] is True
+    assert h["featureColumnsCount"] == 19
+
+    req = PredictRequest(
+        age=14,
+        genotype="SS",
+        on_hydroxyurea=1,
+        prior_crises_12m=3,
+        fever_days=1,
+        pain_score_0_10=7,
+        low_fluid_intake=1,
+        recent_infection=1,
+        breathlessness=0,
+        pale_or_yellow_eyes=1,
+        missed_hu_doses_14d=2,
+        days_since_last_visit=45,
+        max_temp_c=38.6,
+    )
+    body = predict(req)
+    assert 0.0 <= body["probability"] <= 1.0
+    assert body["label"] in {"LOW_RISK_SIGNAL", "MODERATE_RISK_SIGNAL", "HIGH_RISK_SIGNAL"}
+    assert len(body["topFeatures"]) > 0
+    assert body["inputMode"] == "asha_domain_13_features"
+    assert "not clinically validated" in body["disclaimer"].lower()
+
+
+def test_predict_model_native_19_features():
+    load_artifacts()
+    req = PredictRequest(
+        age=27,
+        genotype="HbS_beta_thal",
+        temperature_c=34.2,
+        humidity=75.1,
+        rainfall_mm=0.0,
+        aqi=99.0,
+        pm25=41.7,
+        weather_change=0,
+        hydration_status=0,
+        pain_score=7,
+        fatigue_level=2,
+        body_temperature_c=38.4,
+        spo2=91.9,
+        physical_activity=0,
+        fever_reported=1,
+        infection_symptoms=1,
+        previous_crises_12m=6,
+        previous_hospitalizations=3,
+        treatment_adherence=1,
+    )
+    body = predict(req)
+    assert body["inputMode"] == "model_native_19_features"
+    assert body["imputedDefaults"] == []
+    assert 0.0 <= body["probability"] <= 1.0
+
+
+def test_missing_model_degrades_gracefully(monkeypatch):
+    import app as ml_app
+
+    monkeypatch.setattr(ml_app, "MODEL_PATH", Path("nonexistent_model.joblib"))
+    load_artifacts()
+    h = health()
+    assert h["modelLoaded"] is False
+    assert h["status"] == "DEGRADED_MODEL_MISSING"
+    assert "missing" in h["message"].lower()
