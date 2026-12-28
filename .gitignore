@@ -1,0 +1,35 @@
+# Secrets & local env
+.env
+.env.local
+.env.*.local
+
+# Java / Maven
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+*.class
+*.log
+
+# Node / Vite
+frontend-asha/node_modules/
+frontend-asha/dist/
+frontend-asha/.vite/
+frontend-doctor/node_modules/
+frontend-doctor/dist/
+
+# Python
+ml-service/__pycache__/
+ml-service/.pytest_cache/
+ml-service/.venv/
+**/__pycache__/
+*.py[cod]
+
+# Large model artifacts (if regenerated locally; see backend/models for source)
+# Note: keep feature_columns.json tracked; large binary weights can be ignored if needed
+ml-service/models/*.joblib
+ml-service/models/*.pkl
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
