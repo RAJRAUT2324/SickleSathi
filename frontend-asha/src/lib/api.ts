@@ -2,15 +2,21 @@ import {
   AuthUser,
   CounselingResponse,
   CreateEventPayload,
+  DistrictSummary,
   Household,
+  PagedPatientsResponse,
   PatientDetail,
   PatientEvent,
   PriorityListItem,
   Referral,
   ReferralStatus,
+  RiskAssessmentResponse,
   RiskSnapshot,
+  ScopeMode,
   TaskItem,
   TaskStatus,
+  TodaySummary,
+  VisitsScheduleResponse,
 } from '../types';
 import { offlineDb } from './db';
 
@@ -94,6 +100,50 @@ export const api = {
 
   async getPatientTimeline(id: string): Promise<{ patientId: string; events: PatientEvent[]; riskHistory: RiskSnapshot[] }> {
     return apiFetch(`/patients/${id}/timeline`);
+  },
+
+  async getPatients(params: {
+    q?: string;
+    district?: string;
+    village?: string;
+    risk?: string;
+    genotype?: string;
+    pregnant?: boolean;
+    overdue?: boolean;
+    sort?: string;
+    page?: number;
+    size?: number;
+    scope?: ScopeMode;
+  }): Promise<PagedPatientsResponse> {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.district && params.district !== 'ALL') qs.set('district', params.district);
+    if (params.village && params.village !== 'ALL') qs.set('village', params.village);
+    if (params.risk && params.risk !== 'ALL') qs.set('risk', params.risk);
+    if (params.genotype && params.genotype !== 'ALL') qs.set('genotype', params.genotype);
+    if (params.pregnant) qs.set('pregnant', 'true');
+    if (params.overdue) qs.set('overdue', 'true');
+    if (params.sort) qs.set('sort', params.sort);
+    if (params.page !== undefined) qs.set('page', String(params.page));
+    if (params.size !== undefined) qs.set('size', String(params.size));
+    if (params.scope) qs.set('scope', params.scope);
+    return apiFetch<PagedPatientsResponse>(`/patients?${qs.toString()}`);
+  },
+
+  async getDistricts(scope: ScopeMode = 'MY_VILLAGE'): Promise<DistrictSummary[]> {
+    return apiFetch<DistrictSummary[]>(`/districts?scope=${encodeURIComponent(scope)}`);
+  },
+
+  async getTodaySummary(): Promise<TodaySummary> {
+    return apiFetch<TodaySummary>('/today-summary');
+  },
+
+  async getPatientSchedule(id: string): Promise<VisitsScheduleResponse> {
+    return apiFetch<VisitsScheduleResponse>(`/patients/${id}/schedule`);
+  },
+
+  async getRiskAssessment(id: string, lang: string): Promise<RiskAssessmentResponse> {
+    return apiFetch<RiskAssessmentResponse>(`/patients/${id}/risk-assessment?lang=${encodeURIComponent(lang)}`);
   },
 
   async createEvent(payload: CreateEventPayload) {

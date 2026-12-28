@@ -69,3 +69,49 @@ def test_missing_model_degrades_gracefully(monkeypatch):
     assert h["modelLoaded"] is False
     assert h["status"] == "DEGRADED_MODEL_MISSING"
     assert "missing" in h["message"].lower()
+
+
+def test_rag_explain_grounded_and_word_limit():
+    from app import RagExplainRequest, rag_explain
+
+    req = RagExplainRequest(
+        age_band="under_2",
+        sex="M",
+        genotype="SS",
+        is_pregnant=False,
+        on_hydroxyurea=False,
+        score=0,
+        level="RED_FLAG",
+        red_flag_reasons=["Any fever or infection", "Severe illness in a child under 2 years"],
+        fired_rules=[],
+        ml_output={"probability": 0.82, "label": "HIGH_RISK_SIGNAL"},
+        language="en",
+    )
+    res = rag_explain(req)
+    assert res["headline"]
+    assert res["why_it_matters"]
+    assert res["grounded"] is True
+    assert 1 <= len(res["citations"]) <= 3
+    for c in res["citations"]:
+        assert c["chunkId"].startswith("chk_")
+        assert c["page"] >= 1
+        assert len(c["excerpt"].split()) <= 25
+
+
+def test_rag_explain_multilingual_fallback():
+    from app import RagExplainRequest, rag_explain
+
+    for lang in ("mr", "hi", "en"):
+        req = RagExplainRequest(
+            age_band="18_to_39",
+            sex="F",
+            genotype="SS",
+            score=5,
+            level="MODERATE",
+            fired_rules=[{"rule_id": "missed_doses_ge_2", "label": "Two or more missed doses", "points": 2, "detail": "2 missed"}],
+            language=lang,
+        )
+        res = rag_explain(req)
+        assert res["language"] == lang
+        assert res["headline"]
+        assert len(res["plain_steps"]) >= 1

@@ -9,14 +9,20 @@ import com.sicklesathi.common.repository.*;
 import com.sicklesathi.common.security.AuthenticatedUser;
 import com.sicklesathi.common.service.AuditService;
 import com.sicklesathi.common.service.CounselingService;
+import com.sicklesathi.common.service.RagClientService;
 import com.sicklesathi.common.service.RulesLoader;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.TextStyle;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @RestController
@@ -35,6 +41,8 @@ public class AshaController {
     private final CounselingService counselingService;
     private final RulesLoader rulesLoader;
     private final AuditService auditService;
+    private final RagClientService ragClientService;
+    private final boolean allowBroaderScope;
 
     public AshaController(
             PatientRepository patientRepository,
@@ -49,7 +57,9 @@ public class AshaController {
             ReferralService referralService,
             CounselingService counselingService,
             RulesLoader rulesLoader,
-            AuditService auditService
+            AuditService auditService,
+            RagClientService ragClientService,
+            @Value("${sicklesathi.asha.allow-broader-scope:true}") boolean allowBroaderScope
     ) {
         this.patientRepository = patientRepository;
         this.eventRepository = eventRepository;
@@ -64,6 +74,8 @@ public class AshaController {
         this.counselingService = counselingService;
         this.rulesLoader = rulesLoader;
         this.auditService = auditService;
+        this.ragClientService = ragClientService;
+        this.allowBroaderScope = allowBroaderScope;
     }
 
     @GetMapping("/priority-list")
@@ -195,7 +207,355 @@ public class AshaController {
                 referrals,
                 consents,
                 household,
-                rules.getDisclaimer()
+                rules.getDisclaimer(),
+                p.getPhc(),
+                p.getVaccinations() != null ? p.getVaccinations() : List.of()
+        );
+    }
+
+    @GetMapping("/patients")
+    @PreAuthorize("hasAnyRole('ASHA','ADMIN','DOCTOR')")
+    public AshaDtos.PagedPatientsResponse searchPatients(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String district,
+            @RequestParam(required = false) String village,
+            @RequestParam(required = false) String risk,
+            @RequestParam(required = false) String genotype,
+            @RequestParam(required = false) Boolean pregnant,
+            @RequestParam(required = false) Boolean overdue,
+            @RequestParam(defaultValue = "risk") String sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "MY_VILLAGE") String scope,
+            @AuthenticationPrincipal AuthenticatedUser actor
+    ) {
+        String effectiveScope = resolveScope(scope, actor);
+        List<Patient> scopedPatients = loadScopedPatients(effectiveScope, actor);
+
+        boolean isBroader = actor != null && "ASHA".equals(actor.role()) && !"MY_VILLAGE".equals(effectiveScope);
+        if (isBroader) {
+            auditService.log(actor.userId(), "BROADER_SCOPE_READ", "patients", effectiveScope,
+                    "q=" + (q == null ? "" : q) + ", district=" + (district == null ? "" : district) + ", village=" + (village == null ? "" : village));
+        }
+
+        RulesConfig rules = rulesLoader.getActiveRules();
+        LocalDate today = LocalDate.now();
+        int overdueDays = rules.getOverdueVisitDays() > 0 ? rules.getOverdueVisitDays() : 30;
+        String needle = q != null ? q.trim().toLowerCase(Locale.ROOT) : "";
+
+        Map<String, RiskSnapshot> latestByPatient = loadLatestSnapshots();
+        Map<String, Integer> openTasksByPatient = loadOpenTaskCounts();
+        Set<String> activeRefPatients = loadActiveReferralPatientIds();
+        Set<String> geneticConsentPatients = loadGeneticConsentPatientIds();
+
+        List<AshaDtos.PatientListItemDto> filtered = new ArrayList<>();
+        for (Patient p : scopedPatients) {
+            if (district != null && !district.isBlank() && !"ALL".equalsIgnoreCase(district)
+                    && (p.getDistrict() == null || !p.getDistrict().equalsIgnoreCase(district.trim()))) {
+                continue;
+            }
+            if (village != null && !village.isBlank() && !"ALL".equalsIgnoreCase(village)
+                    && (p.getVillage() == null || !p.getVillage().equalsIgnoreCase(village.trim()))) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(pregnant) && !p.isPregnant()) {
+                continue;
+            }
+
+            boolean consentGranted = geneticConsentPatients.contains(p.getId());
+            if (genotype != null && !genotype.isBlank() && !"ALL".equalsIgnoreCase(genotype)) {
+                if (!consentGranted || p.getGenotype() == null || !p.getGenotype().equalsIgnoreCase(genotype.trim())) {
+                    continue;
+                }
+            }
+
+            if (!needle.isEmpty()) {
+                boolean matches = containsIgnoreCase(p.getName(), needle)
+                        || containsIgnoreCase(p.getSyntheticId(), needle)
+                        || containsIgnoreCase(p.getAbhaId(), needle)
+                        || containsIgnoreCase(p.getProvisionalId(), needle);
+                if (!matches) continue;
+            }
+
+            RiskSnapshot snap = latestByPatient.get(p.getId());
+            RiskSnapshot.Level level = snap != null && snap.getLevel() != null ? snap.getLevel() : RiskSnapshot.Level.LOW;
+            if (risk != null && !risk.isBlank() && !"ALL".equalsIgnoreCase(risk)
+                    && !level.name().equalsIgnoreCase(risk.trim())) {
+                continue;
+            }
+
+            LocalDate nextDue = p.getLastVisitDate() != null ? p.getLastVisitDate().plusDays(overdueDays) : today;
+            boolean isOverdue = p.getLastVisitDate() == null || ChronoUnit.DAYS.between(p.getLastVisitDate(), today) > overdueDays;
+            if (Boolean.TRUE.equals(overdue) && !isOverdue) {
+                continue;
+            }
+
+            filtered.add(new AshaDtos.PatientListItemDto(
+                    p.getId(),
+                    p.getSyntheticId(),
+                    p.getName(),
+                    p.getAge(),
+                    p.getSex(),
+                    p.getVillage(),
+                    p.getDistrict(),
+                    p.getPhc(),
+                    consentGranted ? p.getGenotype() : null,
+                    consentGranted,
+                    p.isOnHydroxyurea(),
+                    p.isPregnant(),
+                    p.getTrimester(),
+                    p.getLastVisitDate(),
+                    nextDue,
+                    isOverdue,
+                    level,
+                    snap != null ? snap.getScore() : 0,
+                    snap != null ? snap.getSummaryReason() : "No risk snapshot yet",
+                    p.getAbhaId(),
+                    p.getProvisionalId(),
+                    openTasksByPatient.getOrDefault(p.getId(), 0),
+                    activeRefPatients.contains(p.getId())
+            ));
+        }
+
+        Comparator<AshaDtos.PatientListItemDto> cmp = switch (sort == null ? "risk" : sort.toLowerCase(Locale.ROOT)) {
+            case "name" -> Comparator.comparing(AshaDtos.PatientListItemDto::name, String.CASE_INSENSITIVE_ORDER);
+            case "age" -> Comparator.comparingInt(AshaDtos.PatientListItemDto::age).reversed();
+            case "last_visit" -> Comparator.comparing(
+                    AshaDtos.PatientListItemDto::lastVisitDate,
+                    Comparator.nullsFirst(Comparator.naturalOrder())
+            );
+            case "next_due" -> Comparator.comparing(
+                    AshaDtos.PatientListItemDto::nextDueDate,
+                    Comparator.nullsFirst(Comparator.naturalOrder())
+            );
+            default -> Comparator
+                    .comparingInt((AshaDtos.PatientListItemDto i) -> levelRank(i.level()))
+                    .thenComparing(Comparator.comparingInt(AshaDtos.PatientListItemDto::score).reversed())
+                    .thenComparing(AshaDtos.PatientListItemDto::name, String.CASE_INSENSITIVE_ORDER);
+        };
+        filtered.sort(cmp);
+
+        int safeSize = Math.max(1, Math.min(size, 100));
+        int safePage = Math.max(0, page);
+        int total = filtered.size();
+        int totalPages = (int) Math.ceil((double) total / safeSize);
+        int from = Math.min(safePage * safeSize, total);
+        int to = Math.min(from + safeSize, total);
+
+        return new AshaDtos.PagedPatientsResponse(
+                filtered.subList(from, to),
+                total,
+                safePage,
+                safeSize,
+                totalPages,
+                effectiveScope,
+                allowBroaderScope,
+                isBroader
+        );
+    }
+
+    @GetMapping("/districts")
+    @PreAuthorize("hasAnyRole('ASHA','ADMIN','DOCTOR')")
+    public List<AshaDtos.DistrictSummaryDto> getDistricts(
+            @RequestParam(defaultValue = "MY_VILLAGE") String scope,
+            @AuthenticationPrincipal AuthenticatedUser actor
+    ) {
+        String effectiveScope = resolveScope(scope, actor);
+        List<Patient> patients = loadScopedPatients(effectiveScope, actor);
+
+        if (actor != null && "ASHA".equals(actor.role()) && !"MY_VILLAGE".equals(effectiveScope)) {
+            auditService.log(actor.userId(), "BROADER_SCOPE_READ", "districts", effectiveScope, "count=" + patients.size());
+        }
+
+        RulesConfig rules = rulesLoader.getActiveRules();
+        LocalDate today = LocalDate.now();
+        int overdueDays = rules.getOverdueVisitDays() > 0 ? rules.getOverdueVisitDays() : 30;
+        Map<String, RiskSnapshot> latestByPatient = loadLatestSnapshots();
+
+        Map<String, Map<String, long[]>> agg = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Patient p : patients) {
+            String d = p.getDistrict() != null && !p.getDistrict().isBlank() ? p.getDistrict() : "Unknown";
+            String v = p.getVillage() != null && !p.getVillage().isBlank() ? p.getVillage() : "Unknown";
+            long[] counts = agg.computeIfAbsent(d, k -> new TreeMap<>(String.CASE_INSENSITIVE_ORDER))
+                    .computeIfAbsent(v, k -> new long[4]); // [total, redFlags, highRisk, overdue]
+            counts[0]++;
+            RiskSnapshot snap = latestByPatient.get(p.getId());
+            if (snap != null && snap.getLevel() == RiskSnapshot.Level.RED_FLAG) counts[1]++;
+            else if (snap != null && snap.getLevel() == RiskSnapshot.Level.HIGH) counts[2]++;
+            boolean isOverdue = p.getLastVisitDate() == null || ChronoUnit.DAYS.between(p.getLastVisitDate(), today) > overdueDays;
+            if (isOverdue) counts[3]++;
+        }
+
+        List<AshaDtos.DistrictSummaryDto> result = new ArrayList<>();
+        for (Map.Entry<String, Map<String, long[]>> dEntry : agg.entrySet()) {
+            long dTotal = 0, dRed = 0, dHigh = 0, dOver = 0;
+            List<AshaDtos.VillageCountDto> villages = new ArrayList<>();
+            for (Map.Entry<String, long[]> vEntry : dEntry.getValue().entrySet()) {
+                long[] c = vEntry.getValue();
+                dTotal += c[0];
+                dRed += c[1];
+                dHigh += c[2];
+                dOver += c[3];
+                villages.add(new AshaDtos.VillageCountDto(vEntry.getKey(), dEntry.getKey(), c[0], c[1], c[2], c[3]));
+            }
+            result.add(new AshaDtos.DistrictSummaryDto(dEntry.getKey(), dTotal, dRed, dHigh, dOver, villages));
+        }
+        return result;
+    }
+
+    @GetMapping("/today-summary")
+    @PreAuthorize("hasAnyRole('ASHA','ADMIN','DOCTOR')")
+    public AshaDtos.TodaySummaryDto getTodaySummary(@AuthenticationPrincipal AuthenticatedUser actor) {
+        String village = (actor != null && actor.village() != null && !actor.village().isBlank()) ? actor.village() : "Wardha";
+        List<Patient> patients = (actor != null && "ASHA".equals(actor.role()))
+                ? patientRepository.findByVillageIgnoreCase(village)
+                : patientRepository.findAll();
+
+        Map<String, RiskSnapshot> latestByPatient = loadLatestSnapshots();
+        LocalDate today = LocalDate.now();
+        LocalDate monthStart = today.withDayOfMonth(1);
+        long referNow = 0;
+        long highRisk = 0;
+        Set<String> villagePatientIds = new HashSet<>();
+
+        for (Patient p : patients) {
+            villagePatientIds.add(p.getId());
+            RiskSnapshot s = latestByPatient.get(p.getId());
+            if (s != null && s.getLevel() == RiskSnapshot.Level.RED_FLAG) referNow++;
+            else if (s != null && s.getLevel() == RiskSnapshot.Level.HIGH) highRisk++;
+        }
+
+        long dueToday = taskRepository.findAll().stream()
+                .filter(t -> villagePatientIds.contains(t.getPatientId()))
+                .filter(t -> t.getStatus() == TaskItem.Status.OPEN || t.getStatus() == TaskItem.Status.ESCALATED)
+                .filter(t -> t.getDueDate() != null && !t.getDueDate().isAfter(today))
+                .count();
+
+        long visitsThisMonth = eventRepository.findAll().stream()
+                .filter(e -> villagePatientIds.contains(e.getPatientId()))
+                .filter(e -> PatientEvent.TYPE_VISIT.equalsIgnoreCase(e.getType()))
+                .filter(e -> e.getEventDate() != null && !e.getEventDate().isBefore(monthStart) && !e.getEventDate().isAfter(today))
+                .count();
+
+        return new AshaDtos.TodaySummaryDto(referNow, highRisk, dueToday, visitsThisMonth, village, today);
+    }
+
+    @GetMapping("/patients/{id}/schedule")
+    @PreAuthorize("hasAnyRole('ASHA','ADMIN','DOCTOR')")
+    public AshaDtos.VisitsScheduleResponse getPatientSchedule(@PathVariable String id) {
+        Patient p = patientRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PATIENT_NOT_FOUND", "Patient not found"));
+        RulesConfig rules = rulesLoader.getActiveRules();
+        LocalDate today = LocalDate.now();
+        int visitInterval = rules.getOverdueVisitDays() > 0 ? rules.getOverdueVisitDays() : 30;
+        int cbcInterval = rules.getCbcDueDays() > 0 ? rules.getCbcDueDays() : 75;
+        int vacInterval = rules.getVaccineIntervalDays() > 0 ? rules.getVaccineIntervalDays() : 365;
+
+        List<PatientEvent> visits = eventRepository.findByPatientIdOrderByEventDateDescEnteredAtDesc(id).stream()
+                .filter(e -> PatientEvent.TYPE_VISIT.equalsIgnoreCase(e.getType()) && e.getEventDate() != null)
+                .toList();
+
+        // Monthly counts for last 12 months
+        YearMonth currentYm = YearMonth.from(today);
+        Map<YearMonth, Integer> monthBuckets = new LinkedHashMap<>();
+        for (int i = 11; i >= 0; i--) {
+            monthBuckets.put(currentYm.minusMonths(i), 0);
+        }
+        for (PatientEvent v : visits) {
+            YearMonth ym = YearMonth.from(v.getEventDate());
+            if (monthBuckets.containsKey(ym)) {
+                monthBuckets.put(ym, monthBuckets.get(ym) + 1);
+            }
+        }
+        int total12m = 0;
+        List<AshaDtos.MonthlyVisitCount> monthlyCounts = new ArrayList<>();
+        for (Map.Entry<YearMonth, Integer> e : monthBuckets.entrySet()) {
+            total12m += e.getValue();
+            String label = e.getKey().getMonth().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+            monthlyCounts.add(new AshaDtos.MonthlyVisitCount(e.getKey().toString(), label, e.getValue()));
+        }
+        int visitsThisMonth = monthBuckets.getOrDefault(currentYm, 0);
+        double avgPerMonth = Math.round((total12m / 12.0) * 10.0) / 10.0;
+
+        // Longest gap between consecutive visits (and current gap)
+        List<LocalDate> sortedDates = visits.stream()
+                .map(PatientEvent::getEventDate)
+                .distinct()
+                .sorted()
+                .toList();
+        long longestGap = 0;
+        for (int i = 1; i < sortedDates.size(); i++) {
+            longestGap = Math.max(longestGap, ChronoUnit.DAYS.between(sortedDates.get(i - 1), sortedDates.get(i)));
+        }
+        if (p.getLastVisitDate() != null) {
+            longestGap = Math.max(longestGap, ChronoUnit.DAYS.between(p.getLastVisitDate(), today));
+        }
+
+        // Upcoming schedule computed strictly from docs/rules.json intervals
+        List<AshaDtos.UpcomingScheduleItem> upcoming = new ArrayList<>();
+        LocalDate nextVisitDue = p.getLastVisitDate() != null ? p.getLastVisitDate().plusDays(visitInterval) : today;
+        upcoming.add(buildScheduleItem("next_visit", "Next follow-up visit", nextVisitDue, today, visitInterval));
+
+        if (p.isOnHydroxyurea()) {
+            LocalDate cbcDue = p.getLastCbcDate() != null ? p.getLastCbcDate().plusDays(cbcInterval) : today;
+            upcoming.add(buildScheduleItem("cbc_due", "Routine CBC check", cbcDue, today, cbcInterval));
+        }
+
+        if (p.getVaccinations() != null) {
+            int idx = 0;
+            for (Patient.VaccinationRecord vr : p.getVaccinations()) {
+                LocalDate due = vr.getNextDueDate() != null
+                        ? vr.getNextDueDate()
+                        : (vr.getDate() != null ? vr.getDate().plusDays(vacInterval) : today);
+                upcoming.add(buildScheduleItem("vaccine_" + idx++, vr.getName(), due, today, vacInterval));
+            }
+        }
+
+        return new AshaDtos.VisitsScheduleResponse(
+                p.getId(),
+                visitsThisMonth,
+                avgPerMonth,
+                longestGap,
+                monthlyCounts,
+                upcoming,
+                visits
+        );
+    }
+
+    @GetMapping("/patients/{id}/risk-assessment")
+    @PreAuthorize("hasAnyRole('ASHA','ADMIN','DOCTOR')")
+    public AshaDtos.RiskAssessmentResponse getRiskAssessment(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "en") String lang
+    ) {
+        Patient p = patientRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PATIENT_NOT_FOUND", "Patient not found"));
+        RulesConfig rules = rulesLoader.getActiveRules();
+        RiskSnapshot latest = riskSnapshotRepository.findTopByPatientIdOrderByComputedAtDesc(id)
+                .orElseGet(() -> {
+                    RiskSnapshot empty = new RiskSnapshot();
+                    empty.setPatientId(id);
+                    empty.setLevel(RiskSnapshot.Level.LOW);
+                    empty.setScore(0);
+                    empty.setRulesVersion(rules.getVersion());
+                    empty.setComputedAt(Instant.now());
+                    return empty;
+                });
+
+        RiskSnapshot.RagExplanation explanation = ragClientService.getOrComputeExplanation(p, latest, rules, lang);
+
+        return new AshaDtos.RiskAssessmentResponse(
+                p.getId(),
+                latest.getLevel(),
+                latest.getScore(),
+                latest.getRedFlagMessage(),
+                latest.getRedFlagReasons() != null ? latest.getRedFlagReasons() : List.of(),
+                latest.getFiredRules() != null ? latest.getFiredRules() : List.of(),
+                latest.getRulesVersion(),
+                rules.getDisclaimer(),
+                rules.getThresholds(),
+                latest.getMlSecondOpinion(),
+                explanation
         );
     }
 
@@ -247,7 +607,8 @@ public class AshaController {
                         ev.yellowEyes(),
                         ev.severePallor(),
                         ev.redFlagCodes(),
-                        ev.notes()
+                        ev.notes(),
+                        ev.details()
                 );
                 EventService.EventProcessResult res = eventService.recordEvent(offlineEv, actor.userId(), actor.username());
                 if (res.duplicate()) duplicates++;
@@ -439,5 +800,103 @@ public class AshaController {
             case MODERATE -> 2;
             case LOW -> 3;
         };
+    }
+
+    private String resolveScope(String requestedScope, AuthenticatedUser actor) {
+        String s = requestedScope == null ? "MY_VILLAGE" : requestedScope.trim().toUpperCase(Locale.ROOT);
+        if (actor != null && !"ASHA".equals(actor.role())) {
+            return switch (s) {
+                case "MY_VILLAGE", "MY_DISTRICT", "ALL_DISTRICTS" -> s;
+                default -> "ALL_DISTRICTS";
+            };
+        }
+        if (!allowBroaderScope) {
+            return "MY_VILLAGE";
+        }
+        return switch (s) {
+            case "MY_DISTRICT" -> "MY_DISTRICT";
+            case "ALL_DISTRICTS" -> "ALL_DISTRICTS";
+            default -> "MY_VILLAGE";
+        };
+    }
+
+    private List<Patient> loadScopedPatients(String effectiveScope, AuthenticatedUser actor) {
+        if ("ALL_DISTRICTS".equals(effectiveScope) || actor == null) {
+            return patientRepository.findAll();
+        }
+        if ("MY_DISTRICT".equals(effectiveScope)) {
+            String district = actor.district();
+            if (district != null && !district.isBlank()) {
+                return patientRepository.findByDistrictIgnoreCase(district);
+            }
+            return patientRepository.findAll();
+        }
+        String village = actor.village();
+        if (village != null && !village.isBlank()) {
+            return patientRepository.findByVillageIgnoreCase(village);
+        }
+        return patientRepository.findAll();
+    }
+
+    private Map<String, RiskSnapshot> loadLatestSnapshots() {
+        Map<String, RiskSnapshot> latest = new HashMap<>();
+        for (RiskSnapshot s : riskSnapshotRepository.findAll()) {
+            RiskSnapshot existing = latest.get(s.getPatientId());
+            if (existing == null || (s.getComputedAt() != null
+                    && (existing.getComputedAt() == null || s.getComputedAt().isAfter(existing.getComputedAt())))) {
+                latest.put(s.getPatientId(), s);
+            }
+        }
+        return latest;
+    }
+
+    private Map<String, Integer> loadOpenTaskCounts() {
+        Map<String, Integer> counts = new HashMap<>();
+        for (TaskItem t : taskRepository.findAll()) {
+            if (t.getStatus() == TaskItem.Status.OPEN || t.getStatus() == TaskItem.Status.ESCALATED) {
+                counts.merge(t.getPatientId(), 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    private Set<String> loadActiveReferralPatientIds() {
+        Set<String> ids = new HashSet<>();
+        for (Referral r : referralRepository.findAll()) {
+            if (r.getStatus() != Referral.Status.DISCHARGED) {
+                ids.add(r.getPatientId());
+            }
+        }
+        return ids;
+    }
+
+    private Set<String> loadGeneticConsentPatientIds() {
+        Map<String, Consent> latest = new HashMap<>();
+        for (Consent c : consentRepository.findAll()) {
+            if (!"GENETIC_RESULTS".equalsIgnoreCase(c.getPurpose())) continue;
+            Consent existing = latest.get(c.getPatientId());
+            if (existing == null || (c.getGrantedAt() != null
+                    && (existing.getGrantedAt() == null || c.getGrantedAt().isAfter(existing.getGrantedAt())))) {
+                latest.put(c.getPatientId(), c);
+            }
+        }
+        Set<String> granted = new HashSet<>();
+        for (Map.Entry<String, Consent> e : latest.entrySet()) {
+            if (e.getValue().isGranted()) granted.add(e.getKey());
+        }
+        return granted;
+    }
+
+    private boolean containsIgnoreCase(String value, String needle) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
+    }
+
+    private AshaDtos.UpcomingScheduleItem buildScheduleItem(String key, String title, LocalDate dueDate, LocalDate today, int intervalDays) {
+        long daysDelta = ChronoUnit.DAYS.between(today, dueDate);
+        String status;
+        if (daysDelta < 0) status = "OVERDUE";
+        else if (daysDelta <= 7) status = "DUE_SOON";
+        else status = "SCHEDULED";
+        return new AshaDtos.UpcomingScheduleItem(key, title, dueDate, status, daysDelta, intervalDays);
     }
 }

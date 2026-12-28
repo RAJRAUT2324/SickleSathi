@@ -1,22 +1,53 @@
 package com.sicklesathi.common.model;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.index.TextIndexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Document(collection = "patients")
+@CompoundIndex(name = "district_village_idx", def = "{'district': 1, 'village': 1}")
 public class Patient {
+    public static class VaccinationRecord {
+        private String name;
+        private LocalDate date;
+        private LocalDate nextDueDate;
+        private String status; // COMPLETED | DUE | OVERDUE
+
+        public VaccinationRecord() {}
+        public VaccinationRecord(String name, LocalDate date, LocalDate nextDueDate, String status) {
+            this.name = name;
+            this.date = date;
+            this.nextDueDate = nextDueDate;
+            this.status = status;
+        }
+
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+        public LocalDate getDate() { return date; }
+        public void setDate(LocalDate date) { this.date = date; }
+        public LocalDate getNextDueDate() { return nextDueDate; }
+        public void setNextDueDate(LocalDate nextDueDate) { this.nextDueDate = nextDueDate; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
+    }
+
     @Id
     private String id;
     @Indexed(unique = true)
     private String syntheticId;
+    @TextIndexed
     private String name;
     private int age;
     private String sex; // F | M | O
     @Indexed
     private String village;
+    @Indexed
     private String district;
     private String genotype; // SS | SC | Sbeta0
     private boolean onHydroxyurea;
@@ -27,10 +58,13 @@ public class Patient {
     private LocalDate lastVisitDate;
     private LocalDate lastCbcDate;
     private int priorCrises12m;
+    @Indexed(sparse = true)
     private String abhaId;
     private String provisionalId;
     private String assignedAsha;
+    private String phc;
     private String phcPhone;
+    private List<VaccinationRecord> vaccinations = new ArrayList<>();
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -68,6 +102,10 @@ public class Patient {
     public void setProvisionalId(String provisionalId) { this.provisionalId = provisionalId; }
     public String getAssignedAsha() { return assignedAsha; }
     public void setAssignedAsha(String assignedAsha) { this.assignedAsha = assignedAsha; }
+    public String getPhc() { return phc; }
+    public void setPhc(String phc) { this.phc = phc; }
     public String getPhcPhone() { return phcPhone; }
     public void setPhcPhone(String phcPhone) { this.phcPhone = phcPhone; }
+    public List<VaccinationRecord> getVaccinations() { return vaccinations; }
+    public void setVaccinations(List<VaccinationRecord> vaccinations) { this.vaccinations = vaccinations; }
 }

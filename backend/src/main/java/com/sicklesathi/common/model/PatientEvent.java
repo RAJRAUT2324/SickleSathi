@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Document(collection = "events")
 @CompoundIndex(name = "patient_eventDate_idx", def = "{'patientId': 1, 'eventDate': -1}")
@@ -45,6 +46,7 @@ public class PatientEvent {
     private boolean severePallor;
     private List<String> redFlagCodes = new ArrayList<>();
     private String notes;
+    private Map<String, Object> details;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -78,4 +80,6 @@ public class PatientEvent {
     public void setRedFlagCodes(List<String> redFlagCodes) { this.redFlagCodes = redFlagCodes; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public Map<String, Object> getDetails() { return details; }
+    public void setDetails(Map<String, Object> details) { this.details = details; }
 }

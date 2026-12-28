@@ -64,6 +64,27 @@ export interface PriorityListItem {
   hasUnscreenedSiblings: boolean;
 }
 
+export interface Citation {
+  chunkId: string;
+  source: string;
+  page: number | null;
+  excerpt: string;
+}
+
+export interface RagExplanation {
+  headline: string;
+  whyItMatters: string;
+  citations: Citation[];
+  plainSteps: string[];
+  comparison: string;
+  arithmeticSteps: string[];
+  grounded: boolean;
+  noGuidelineMatch: boolean;
+  sourceMode: string;
+  language: string;
+  generatedAt?: string;
+}
+
 export interface RiskSnapshot {
   id: string;
   patientId: string;
@@ -75,6 +96,7 @@ export interface RiskSnapshot {
   summaryReason: string;
   rulesVersion: string;
   mlSecondOpinion: MlSecondOpinion | null;
+  explanation?: RagExplanation | null;
   computedAt: string;
 }
 
@@ -95,6 +117,7 @@ export interface PatientEvent {
   severePallor?: boolean;
   redFlagCodes?: string[];
   notes?: string;
+  details?: Record<string, unknown>;
 }
 
 export interface TaskItem {
@@ -153,6 +176,13 @@ export interface Household {
   unscreenedMembers: HouseholdMember[];
 }
 
+export interface VaccinationRecord {
+  name: string;
+  date: string | null;
+  nextDueDate: string | null;
+  status: 'COMPLETED' | 'DUE' | 'OVERDUE' | string;
+}
+
 export interface PatientDetail {
   id: string;
   syntheticId: string;
@@ -161,6 +191,7 @@ export interface PatientDetail {
   sex: string;
   village: string;
   district: string;
+  phc?: string | null;
   genotype: string | null;
   geneticConsentGranted: boolean;
   onHydroxyurea: boolean;
@@ -179,6 +210,112 @@ export interface PatientDetail {
   consents: Consent[];
   household: Household | null;
   rulesDisclaimer: string;
+  vaccinations?: VaccinationRecord[];
+}
+
+export type ScopeMode = 'MY_VILLAGE' | 'MY_DISTRICT' | 'ALL_DISTRICTS';
+
+export interface PatientListItem {
+  id: string;
+  syntheticId: string;
+  name: string;
+  age: number;
+  sex: string;
+  village: string;
+  district: string;
+  phc?: string | null;
+  genotype: string | null;
+  geneticConsentGranted: boolean;
+  onHydroxyurea: boolean;
+  isPregnant: boolean;
+  trimester: number | null;
+  lastVisitDate: string | null;
+  nextDueDate: string | null;
+  overdue: boolean;
+  level: RiskLevel;
+  score: number;
+  reason: string;
+  abhaId: string | null;
+  provisionalId: string;
+  openTaskCount: number;
+  hasActiveReferral: boolean;
+}
+
+export interface PagedPatientsResponse {
+  items: PatientListItem[];
+  total: number;
+  page: number;
+  size: number;
+  totalPages: number;
+  scope: ScopeMode;
+  broaderScopeAllowed: boolean;
+  demoBanner: boolean;
+}
+
+export interface VillageCount {
+  village: string;
+  district: string;
+  patients: number;
+  redFlags: number;
+  highRisk: number;
+  overdue: number;
+}
+
+export interface DistrictSummary {
+  district: string;
+  patients: number;
+  redFlags: number;
+  highRisk: number;
+  overdue: number;
+  villages: VillageCount[];
+}
+
+export interface TodaySummary {
+  referNow: number;
+  highRisk: number;
+  dueToday: number;
+  visitsDoneThisMonth: number;
+  village: string;
+  date: string;
+}
+
+export interface MonthlyVisitCount {
+  month: string;
+  label: string;
+  count: number;
+}
+
+export interface UpcomingScheduleItem {
+  key: string;
+  title: string;
+  dueDate: string;
+  status: 'OVERDUE' | 'DUE_SOON' | 'SCHEDULED' | string;
+  daysDelta: number;
+  intervalDays: number;
+}
+
+export interface VisitsScheduleResponse {
+  patientId: string;
+  visitsThisMonth: number;
+  averagePerMonth: number;
+  longestGapDays: number;
+  monthlyCounts: MonthlyVisitCount[];
+  upcomingSchedule: UpcomingScheduleItem[];
+  pastVisits: PatientEvent[];
+}
+
+export interface RiskAssessmentResponse {
+  patientId: string;
+  level: RiskLevel;
+  score: number;
+  redFlagMessage: string | null;
+  redFlagReasons: string[];
+  firedRules: FiredRule[];
+  rulesVersion: string;
+  disclaimer: string;
+  thresholds: { lowMax: number; moderateMax: number; highMin: number };
+  mlSecondOpinion: MlSecondOpinion | null;
+  explanation: RagExplanation;
 }
 
 export interface CreateEventPayload {
@@ -195,6 +332,7 @@ export interface CreateEventPayload {
   severePallor?: boolean;
   redFlagCodes?: string[];
   notes?: string;
+  details?: Record<string, unknown>;
 }
 
 export interface CounselingResponse {

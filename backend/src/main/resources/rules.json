@@ -5,6 +5,7 @@
   "referralEscalationHours": 24,
   "lookbackDays": 14,
   "cbcDueDays": 75,
+  "vaccineIntervalDays": 365,
   "overdueVisitDays": 30,
   "severelyOverdueVisitDays": 60,
   "extremeTempLowC": 15.0,

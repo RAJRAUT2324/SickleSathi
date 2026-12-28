@@ -77,6 +77,7 @@ public class RulesConfig {
     private int referralEscalationHours = 24;
     private int lookbackDays = 14;
     private int cbcDueDays = 75;
+    private int vaccineIntervalDays = 365;
     private int overdueVisitDays = 30;
     private int severelyOverdueVisitDays = 60;
     private double extremeTempLowC = 15.0;
@@ -101,6 +102,8 @@ public class RulesConfig {
     public void setLookbackDays(int lookbackDays) { this.lookbackDays = lookbackDays; }
     public int getCbcDueDays() { return cbcDueDays; }
     public void setCbcDueDays(int cbcDueDays) { this.cbcDueDays = cbcDueDays; }
+    public int getVaccineIntervalDays() { return vaccineIntervalDays; }
+    public void setVaccineIntervalDays(int vaccineIntervalDays) { this.vaccineIntervalDays = vaccineIntervalDays; }
     public int getOverdueVisitDays() { return overdueVisitDays; }
     public void setOverdueVisitDays(int overdueVisitDays) { this.overdueVisitDays = overdueVisitDays; }
     public int getSeverelyOverdueVisitDays() { return severelyOverdueVisitDays; }

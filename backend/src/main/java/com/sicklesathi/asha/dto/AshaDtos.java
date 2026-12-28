@@ -49,7 +49,8 @@ public class AshaDtos {
             boolean yellowEyes,
             boolean severePallor,
             List<String> redFlagCodes,
-            String notes
+            String notes,
+            Map<String, Object> details
     ) {}
 
     public record SyncBatchRequest(
@@ -117,7 +118,9 @@ public class AshaDtos {
             List<Referral> referrals,
             List<Consent> consents,
             Household household,
-            String rulesDisclaimer
+            String rulesDisclaimer,
+            String phc,
+            List<Patient.VaccinationRecord> vaccinations
     ) {}
 
     public record TimelineResponse(
@@ -171,5 +174,108 @@ public class AshaDtos {
     public record PregnancyUpdateRequest(
             @NotNull(message = "isPregnant is required") Boolean isPregnant,
             @Min(1) @Max(3) Integer trimester
+    ) {}
+
+    public record PatientListItemDto(
+            String id,
+            String syntheticId,
+            String name,
+            int age,
+            String sex,
+            String village,
+            String district,
+            String phc,
+            String genotype,
+            boolean geneticConsentGranted,
+            boolean onHydroxyurea,
+            boolean isPregnant,
+            Integer trimester,
+            LocalDate lastVisitDate,
+            LocalDate nextDueDate,
+            boolean overdue,
+            RiskSnapshot.Level level,
+            int score,
+            String reason,
+            String abhaId,
+            String provisionalId,
+            int openTaskCount,
+            boolean hasActiveReferral
+    ) {}
+
+    public record PagedPatientsResponse(
+            List<PatientListItemDto> items,
+            long total,
+            int page,
+            int size,
+            int totalPages,
+            String scope,
+            boolean broaderScopeAllowed,
+            boolean demoBanner
+    ) {}
+
+    public record VillageCountDto(
+            String village,
+            String district,
+            long patients,
+            long redFlags,
+            long highRisk,
+            long overdue
+    ) {}
+
+    public record DistrictSummaryDto(
+            String district,
+            long patients,
+            long redFlags,
+            long highRisk,
+            long overdue,
+            List<VillageCountDto> villages
+    ) {}
+
+    public record TodaySummaryDto(
+            long referNow,
+            long highRisk,
+            long dueToday,
+            long visitsDoneThisMonth,
+            String village,
+            LocalDate date
+    ) {}
+
+    public record MonthlyVisitCount(
+            String month, // YYYY-MM
+            String label, // e.g. Jan
+            int count
+    ) {}
+
+    public record UpcomingScheduleItem(
+            String key,
+            String title,
+            LocalDate dueDate,
+            String status, // OVERDUE | DUE_SOON | SCHEDULED | NOT_APPLICABLE
+            long daysDelta,
+            int intervalDays
+    ) {}
+
+    public record VisitsScheduleResponse(
+            String patientId,
+            int visitsThisMonth,
+            double averagePerMonth,
+            long longestGapDays,
+            List<MonthlyVisitCount> monthlyCounts,
+            List<UpcomingScheduleItem> upcomingSchedule,
+            List<PatientEvent> pastVisits
+    ) {}
+
+    public record RiskAssessmentResponse(
+            String patientId,
+            RiskSnapshot.Level level,
+            int score,
+            String redFlagMessage,
+            List<String> redFlagReasons,
+            List<RiskSnapshot.FiredRule> firedRules,
+            String rulesVersion,
+            String disclaimer,
+            RulesConfig.Thresholds thresholds,
+            RiskSnapshot.MlSecondOpinion mlSecondOpinion,
+            RiskSnapshot.RagExplanation explanation
     ) {}
 }

@@ -20,6 +20,9 @@ sicklesathi:
   ml:
     base-url: ${ML_SERVICE_URL:http://localhost:8000}
     timeout-ms: ${ML_TIMEOUT_MS:2000}
+    rag-timeout-ms: ${RAG_TIMEOUT_MS:6000}
+  asha:
+    allow-broader-scope: ${ASHA_ALLOW_BROADER_SCOPE:true}
   rules:
     path: ${RULES_PATH:../docs/rules.json}
   cors:

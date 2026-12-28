@@ -10,6 +10,8 @@ import numpy as np
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from rag.engine import explain_deidentified
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("sicklesathi-ml")
 
@@ -84,6 +86,23 @@ def _build_transformed_feature_names(model: Any, meta: Dict[str, Any]) -> List[s
     return names
 
 
+def _apply_step_numpy(step: Any, X: np.ndarray) -> np.ndarray:
+    """Applies fitted sklearn imputer/scaler steps purely in NumPy (avoids pandas import)."""
+    if hasattr(step, "statistics_"):
+        out = X.copy().astype(float)
+        stats = np.asarray(step.statistics_, dtype=float)
+        mask = np.isnan(out)
+        if mask.any():
+            out[mask] = np.take(stats, np.where(mask)[1])
+        return out
+    if hasattr(step, "mean_") and hasattr(step, "scale_"):
+        mean = np.asarray(step.mean_, dtype=float)
+        scale = np.asarray(step.scale_, dtype=float)
+        safe_scale = np.where(scale == 0.0, 1.0, scale)
+        return (X.astype(float) - mean) / safe_scale
+    return X
+
+
 def _predict_without_pandas(model: Any, meta: Dict[str, Any], row: Dict[str, Any]) -> Tuple[float, np.ndarray]:
     """
     Runs the fitted sklearn Pipeline (ColumnTransformer + Classifier) using pure NumPy arrays
@@ -99,12 +118,27 @@ def _predict_without_pandas(model: Any, meta: Dict[str, Any], row: Dict[str, Any
         pre = model.named_steps["preprocessor"]
         clf = model.named_steps["classifier"]
         num_pipe = pre.named_transformers_["num"]
-        X_num = num_pipe.transform(num_vec)
+        X_num = num_vec
+        if hasattr(num_pipe, "steps"):
+            for _, step in num_pipe.steps:
+                X_num = _apply_step_numpy(step, X_num)
+        else:
+            X_num = _apply_step_numpy(num_pipe, X_num)
+
         if cat_cols and "cat" in pre.named_transformers_:
             cat_pipe = pre.named_transformers_["cat"]
-            X_cat = cat_pipe.transform(cat_vec)
-            if hasattr(X_cat, "toarray"):
-                X_cat = X_cat.toarray()
+            enc = cat_pipe.named_steps.get("encoder") if hasattr(cat_pipe, "named_steps") else cat_pipe
+            if enc is not None and hasattr(enc, "categories_"):
+                parts = []
+                for col_idx, cats in enumerate(enc.categories_):
+                    val = str(cat_vec[0, col_idx])
+                    onehot = np.array([[1.0 if str(c) == val else 0.0 for c in cats]], dtype=float)
+                    parts.append(onehot)
+                X_cat = np.hstack(parts) if parts else np.zeros((1, 0), dtype=float)
+            else:
+                X_cat = cat_pipe.transform(cat_vec)
+                if hasattr(X_cat, "toarray"):
+                    X_cat = X_cat.toarray()
             X_proc = np.hstack([X_num, X_cat])
         else:
             X_proc = X_num
@@ -303,3 +337,24 @@ def predict(req: PredictRequest) -> Dict[str, Any]:
         "inputMode": input_mode,
         "imputedDefaults": imputed,
     }
+
+
+class RagExplainRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")  # drops any unexpected identifying fields defensively
+
+    age_band: Optional[str] = "18_to_39"
+    sex: Optional[str] = "unknown"
+    genotype: Optional[str] = "unknown"
+    is_pregnant: Optional[bool] = False
+    on_hydroxyurea: Optional[bool] = False
+    score: Optional[int] = 0
+    level: Optional[str] = "LOW"
+    red_flag_reasons: Optional[List[str]] = Field(default_factory=list)
+    fired_rules: Optional[List[Dict[str, Any]]] = Field(default_factory=list)
+    ml_output: Optional[Dict[str, Any]] = None
+    language: Optional[str] = "en"
+
+
+@app.post("/rag/explain")
+def rag_explain(req: RagExplainRequest) -> Dict[str, Any]:
+    return explain_deidentified(req.model_dump())

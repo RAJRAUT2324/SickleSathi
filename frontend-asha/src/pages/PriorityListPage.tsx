@@ -1,58 +1,118 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Phone, ChevronRight, PlusCircle, ShieldAlert, AlertTriangle, Users, Baby } from 'lucide-react';
+import {
+  Phone,
+  ChevronRight,
+  PlusCircle,
+  ShieldAlert,
+  AlertTriangle,
+  Users,
+  Baby,
+  CheckCircle2,
+  Calendar,
+} from 'lucide-react';
 import { api, getStoredAuth } from '../lib/api';
-import { offlineDb } from '../lib/db';
-import { PriorityListItem } from '../types';
+import { enqueueOfflineEvent, offlineDb } from '../lib/db';
+import { PriorityListItem, TodaySummary } from '../types';
 import { RiskBadge } from '../components/RiskBadge';
-import { AlertBox, Card, EmptyState, Select, Skeleton } from '../components/ui';
-
-const VILLAGES = ['ALL', 'Wardha', 'Nagpur (rural)', 'Gadchiroli', 'Chandrapur'];
-const RISK_LEVELS = ['ALL', 'RED_FLAG', 'HIGH', 'MODERATE', 'LOW'];
+import { AlertBox, Card, EmptyState, Skeleton } from '../components/ui';
 
 export function PriorityListPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const auth = getStoredAuth();
   const [patients, setPatients] = useState<PriorityListItem[]>([]);
-  const [village, setVillage] = useState('ALL');
-  const [riskLevel, setRiskLevel] = useState('ALL');
+  const [summary, setSummary] = useState<TodaySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [visitedBusyId, setVisitedBusyId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const loadList = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setPatients(await api.getPriorityList(village, riskLevel));
+      const [list, sum] = await Promise.all([
+        api.getPriorityList(),
+        api.getTodaySummary().catch(() => null),
+      ]);
+      setPatients(list);
+      if (sum) setSummary(sum);
     } catch (err) {
       const cached = await offlineDb.cachedPriorityList.toArray();
       if (cached.length > 0) {
-        setPatients(
-          cached.filter((p) => {
-            const mv = village === 'ALL' || p.village.toLowerCase() === village.toLowerCase();
-            const mr = riskLevel === 'ALL' || p.level === riskLevel;
-            return mv && mr;
-          })
-        );
+        setPatients(cached);
       } else {
-        setError(err instanceof Error ? err.message : 'Unable to load priority list');
+        setError(err instanceof Error ? err.message : 'Unable to load today plan');
       }
     } finally {
       setLoading(false);
     }
-  }, [village, riskLevel]);
+  }, []);
 
   useEffect(() => {
-    loadList();
-    const onSynced = () => loadList();
+    loadData();
+    const onSynced = () => loadData();
     window.addEventListener('sicklesathi:synced', onSynced);
     return () => window.removeEventListener('sicklesathi:synced', onSynced);
-  }, [loadList]);
+  }, [loadData]);
 
-  const referNowCount = patients.filter((p) => p.level === 'RED_FLAG').length;
-  const highRiskCount = patients.filter((p) => p.level === 'HIGH').length;
-  const dueTodayCount = patients.reduce((acc, p) => acc + (p.openTaskCount > 0 ? 1 : 0), 0);
+  const handleMarkVisited = async (p: PriorityListItem) => {
+    setVisitedBusyId(p.patientId);
+    setToast(null);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const payload = {
+      patientId: p.patientId,
+      type: 'visit',
+      eventDate: todayIso,
+      syncedFromOffline: !navigator.onLine,
+      clientEventId: `visit-${p.patientId}-${Date.now()}`,
+      notes: 'Home visit marked completed from Today plan.',
+    };
+
+    try {
+      if (!navigator.onLine) {
+        await enqueueOfflineEvent(payload, [], p.name);
+        window.dispatchEvent(new CustomEvent('sicklesathi:queue-updated'));
+        setToast(t('savedLocally'));
+      } else {
+        await api.createEvent(payload);
+        setToast(t('markedVisitedSuccess', 'Visit recorded.'));
+        await loadData();
+      }
+    } catch {
+      await enqueueOfflineEvent(payload, [], p.name);
+      window.dispatchEvent(new CustomEvent('sicklesathi:queue-updated'));
+      setToast(t('savedLocally'));
+    } finally {
+      setVisitedBusyId(null);
+    }
+  };
+
+  // Order Today's plan: RED_FLAG first, then patients due today/open tasks, then HIGH, then rest
+  const orderedPlan = [...patients].sort((a, b) => {
+    const rank = (p: PriorityListItem) => {
+      if (p.level === 'RED_FLAG') return 0;
+      if (p.openTaskCount > 0 && p.level === 'HIGH') return 1;
+      if (p.openTaskCount > 0) return 2;
+      if (p.level === 'HIGH') return 3;
+      if (p.level === 'MODERATE') return 4;
+      return 5;
+    };
+    const diff = rank(a) - rank(b);
+    if (diff !== 0) return diff;
+    return b.score - a.score;
+  });
+
+  const referNowCount = summary?.referNow ?? patients.filter((p) => p.level === 'RED_FLAG').length;
+  const highRiskCount = summary?.highRisk ?? patients.filter((p) => p.level === 'HIGH').length;
+  const dueTodayCount = summary?.dueToday ?? patients.filter((p) => p.openTaskCount > 0).length;
+  const visitsThisMonth = summary?.visitsDoneThisMonth ?? 0;
+
+  const formattedDate = new Date().toLocaleDateString(
+    i18n.language === 'mr' ? 'mr-IN' : i18n.language === 'hi' ? 'hi-IN' : 'en-IN',
+    { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }
+  );
 
   return (
     <div className="space-y-6">
@@ -62,8 +122,13 @@ export function PriorityListPage() {
           <h1 className="ss-heading-accent font-heading text-[28px] font-bold text-ink">
             {auth ? `${t('greeting', 'Hello')}, ${auth.name.split(' ')[0]}` : t('tabToday', 'Today')}
           </h1>
-          <p className="mt-2 text-sm text-ink-secondary">
-            {auth ? `${auth.village} · ` : ''}{t('weightsDisclaimer')}
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-secondary">
+            <span>{auth?.village || summary?.village || 'Wardha'}</span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="h-3.5 w-3.5" />
+              {formattedDate}
+            </span>
           </p>
         </div>
         <Link to="/events/new" className="btn-primary">
@@ -72,8 +137,8 @@ export function PriorityListPage() {
         </Link>
       </div>
 
-      {/* Summary Strip */}
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
+      {/* 4-Card Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Card className="p-4 border-l-4 border-l-risk-redflag">
           <div className="text-xs sm:text-sm font-medium text-ink-secondary">{t('referNow', 'Refer now')}</div>
           <div className="mt-1 font-heading text-2xl sm:text-[28px] font-bold text-risk-redflag">{referNowCount}</div>
@@ -86,133 +151,137 @@ export function PriorityListPage() {
           <div className="text-xs sm:text-sm font-medium text-ink-secondary">{t('dueToday', 'Due today')}</div>
           <div className="mt-1 font-heading text-2xl sm:text-[28px] font-bold text-ink">{dueTodayCount}</div>
         </Card>
+        <Card className="p-4 border-l-4 border-l-risk-low">
+          <div className="text-xs sm:text-sm font-medium text-ink-secondary">{t('visitsThisMonth', 'Visits done this month')}</div>
+          <div className="mt-1 font-heading text-2xl sm:text-[28px] font-bold text-risk-low">{visitsThisMonth}</div>
+        </Card>
       </div>
 
-      {/* Filters */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="village-filter" className="block text-xs font-semibold text-ink-secondary mb-1">
-            {t('villageFilter')}
-          </label>
-          <Select id="village-filter" value={village} onChange={(e) => setVillage(e.target.value)}>
-            {VILLAGES.map((v) => (
-              <option key={v} value={v}>
-                {v === 'ALL' ? t('allVillages') : v}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <label htmlFor="risk-filter" className="block text-xs font-semibold text-ink-secondary mb-1">
-            {t('riskFilter')}
-          </label>
-          <Select id="risk-filter" value={riskLevel} onChange={(e) => setRiskLevel(e.target.value)}>
-            {RISK_LEVELS.map((r) => (
-              <option key={r} value={r}>
-                {r === 'ALL'
-                  ? t('allRisks')
-                  : r === 'RED_FLAG'
-                  ? t('referImmediately')
-                  : r === 'HIGH'
-                  ? t('riskHigh')
-                  : r === 'MODERATE'
-                  ? t('riskModerate')
-                  : t('riskLow')}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </div>
-
+      {toast && <AlertBox variant="success">{toast}</AlertBox>}
       {error && <AlertBox variant="danger">{error}</AlertBox>}
 
-      {loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <Card key={i} className="p-5 space-y-2">
-              <Skeleton className="h-5 w-44" />
-              <Skeleton className="h-4 w-64" />
-            </Card>
-          ))}
+      {/* Today's Plan */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-heading text-[20px] font-bold text-ink">
+            {t('todaysPlan', "Today's plan")}
+          </h2>
+          <span className="text-xs text-ink-secondary">{t('weightsDisclaimer')}</span>
         </div>
-      ) : patients.length === 0 ? (
-        <EmptyState icon={<Users className="h-6 w-6" />} title={t('noPatients')} />
-      ) : (
-        <div className="space-y-3">
-          {patients.map((p) => (
-            <Card
-              key={p.patientId}
-              className={`p-4 sm:p-5 space-y-3 ${
-                p.level === 'RED_FLAG' ? 'border-2 border-risk-redflag' : 'border border-border'
-              }`}
-            >
-              <Link to={`/patients/${p.patientId}`} className="flex items-start justify-between gap-3 group">
-                <div className="min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-heading text-lg font-bold text-ink group-hover:text-brand ss-transition">
-                      {p.name}
-                    </span>
-                    <RiskBadge level={p.level} />
-                  </div>
-                  <p className="text-sm text-ink-secondary">
-                    {p.age} {t('ageYears')} · {p.sex} · {p.village} · {p.syntheticId}
-                  </p>
-                  <p className="text-base text-ink">{p.reason}</p>
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium pt-0.5">
-                    {p.level !== 'RED_FLAG' && (
-                      <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-ink-secondary">
-                        {t('score')}: {p.score}
-                      </span>
-                    )}
-                    {p.isPregnant && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-tint px-2.5 py-0.5 text-brand">
-                        <Baby className="h-3.5 w-3.5" />
-                        {t('pregnant')} {p.trimester ? `T${p.trimester}` : ''}
-                      </span>
-                    )}
-                    {p.hasUnscreenedSiblings && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-risk-moderateBg px-2.5 py-0.5 text-risk-moderate">
-                        <Users className="h-3.5 w-3.5" />
-                        {t('unscreenedSiblings')}
-                      </span>
-                    )}
-                    {p.activeReferralEscalated && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-risk-redflagBg px-2.5 py-0.5 text-risk-redflag">
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                        {t('escalated')}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <ChevronRight className="h-5 w-5 text-ink-secondary group-hover:text-brand shrink-0 mt-1" />
-              </Link>
 
-              {/* Bordered Red-Flag Action Strip */}
-              {p.level === 'RED_FLAG' && (
-                <div className="rounded-control border border-red-200 bg-risk-redflagBg p-3 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-risk-redflag">
-                    <ShieldAlert className="h-4 w-4 shrink-0" />
-                    <span>{t('referImmediately')}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <a href="tel:108" className="btn-danger text-sm px-3.5 py-2">
-                      <Phone className="h-4 w-4" />
-                      {t('call108')}
-                    </a>
-                    <a
-                      href={`tel:${p.phcPhone || '108'}`}
-                      className="btn-secondary border-risk-redflag text-risk-redflag text-sm px-3.5 py-2"
+        {loading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map((i) => (
+              <Card key={i} className="p-5 space-y-2">
+                <Skeleton className="h-5 w-44" />
+                <Skeleton className="h-4 w-64" />
+              </Card>
+            ))}
+          </div>
+        ) : orderedPlan.length === 0 ? (
+          <EmptyState icon={<Users className="h-6 w-6" />} title={t('noPatients')} />
+        ) : (
+          <div className="space-y-3">
+            {orderedPlan.map((p) => (
+              <Card
+                key={p.patientId}
+                className={`p-4 sm:p-5 space-y-3 ${
+                  p.level === 'RED_FLAG' ? 'border-2 border-risk-redflag' : 'border border-border'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <Link to={`/patients/${p.patientId}`} className="min-w-0 flex-1 space-y-1.5 group">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-heading text-lg font-bold text-ink group-hover:text-brand ss-transition">
+                        {p.name}
+                      </span>
+                      <RiskBadge level={p.level} />
+                    </div>
+                    <p className="text-sm text-ink-secondary">
+                      {p.age} {t('ageYears')} · {p.sex} · {p.village} · {p.syntheticId}
+                    </p>
+                    <p className="text-sm sm:text-base text-ink">{p.reason}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-medium pt-0.5">
+                      {p.level !== 'RED_FLAG' && (
+                        <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-ink-secondary">
+                          {t('score')}: {p.score}
+                        </span>
+                      )}
+                      {p.openTaskCount > 0 && (
+                        <span className="rounded-full border border-brand/30 bg-brand-tint px-2.5 py-0.5 text-brand">
+                          {p.openTaskCount} {t('openTasksShort', 'due')}
+                        </span>
+                      )}
+                      {p.isPregnant && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-tint px-2.5 py-0.5 text-brand">
+                          <Baby className="h-3.5 w-3.5" />
+                          {t('pregnant')} {p.trimester ? `T${p.trimester}` : ''}
+                        </span>
+                      )}
+                      {p.hasUnscreenedSiblings && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-risk-moderateBg px-2.5 py-0.5 text-risk-moderate">
+                          <Users className="h-3.5 w-3.5" />
+                          {t('unscreenedSiblings')}
+                        </span>
+                      )}
+                      {p.activeReferralEscalated && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-risk-redflagBg px-2.5 py-0.5 text-risk-redflag">
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                          {t('escalated')}
+                        </span>
+                      )}
+                    </div>
+                  </Link>
+
+                  <div className="flex items-center gap-2 shrink-0 self-start">
+                    <button
+                      type="button"
+                      disabled={visitedBusyId === p.patientId}
+                      onClick={() => handleMarkVisited(p)}
+                      className="btn-secondary text-sm px-3 py-2 min-h-[40px]"
                     >
-                      <Phone className="h-4 w-4" />
-                      {t('callPhc')}
-                    </a>
+                      <CheckCircle2 className="h-4 w-4 text-risk-low" />
+                      {visitedBusyId === p.patientId
+                        ? t('saving')
+                        : t('markVisited', 'Mark visited')}
+                    </button>
+                    <Link
+                      to={`/patients/${p.patientId}`}
+                      aria-label={p.name}
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-control border border-border text-ink-secondary hover:text-brand"
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </Link>
                   </div>
                 </div>
-              )}
-            </Card>
-          ))}
-        </div>
-      )}
+
+                {/* Bordered Red-Flag Action Strip */}
+                {p.level === 'RED_FLAG' && (
+                  <div className="rounded-control border border-red-200 bg-risk-redflagBg p-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-risk-redflag">
+                      <ShieldAlert className="h-4 w-4 shrink-0" />
+                      <span>{t('referImmediately')}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <a href="tel:108" className="btn-danger text-sm px-3.5 py-2">
+                        <Phone className="h-4 w-4" />
+                        {t('call108')}
+                      </a>
+                      <a
+                        href={`tel:${p.phcPhone || '108'}`}
+                        className="btn-secondary border-risk-redflag text-risk-redflag text-sm px-3.5 py-2"
+                      >
+                        <Phone className="h-4 w-4" />
+                        {t('callPhc')}
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
