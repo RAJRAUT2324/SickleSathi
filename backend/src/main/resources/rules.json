@@ -1,0 +1,189 @@
+{
+  "version": "1.0.0",
+  "disclaimer": "Illustrative weights. Clinical review required.",
+  "redFlagMessage": "Refer Immediately",
+  "referralEscalationHours": 24,
+  "lookbackDays": 14,
+  "cbcDueDays": 75,
+  "overdueVisitDays": 30,
+  "severelyOverdueVisitDays": 60,
+  "extremeTempLowC": 15.0,
+  "extremeTempHighC": 38.0,
+  "thresholds": {
+    "lowMax": 3,
+    "moderateMax": 6,
+    "highMin": 7
+  },
+  "weights": [
+    {
+      "id": "fever_days_ge_1",
+      "label": "Fever for 1 or more days",
+      "field": "feverDays",
+      "operator": ">=",
+      "value": 1,
+      "points": 3,
+      "category": "symptom"
+    },
+    {
+      "id": "fever_days_ge_3",
+      "label": "Fever for 3 or more days (additional)",
+      "field": "feverDays",
+      "operator": ">=",
+      "value": 3,
+      "points": 1,
+      "category": "symptom"
+    },
+    {
+      "id": "pain_mild",
+      "label": "Pain score 1 to 3",
+      "field": "painScore",
+      "operator": "between",
+      "min": 1,
+      "max": 3,
+      "points": 1,
+      "category": "symptom"
+    },
+    {
+      "id": "pain_moderate",
+      "label": "Pain score 4 to 6",
+      "field": "painScore",
+      "operator": "between",
+      "min": 4,
+      "max": 6,
+      "points": 2,
+      "category": "symptom"
+    },
+    {
+      "id": "pain_severe",
+      "label": "Pain score 7 or higher",
+      "field": "painScore",
+      "operator": ">=",
+      "value": 7,
+      "points": 3,
+      "category": "symptom"
+    },
+    {
+      "id": "low_fluid",
+      "label": "Low fluid intake reported",
+      "field": "lowFluid",
+      "operator": "==",
+      "value": true,
+      "points": 2,
+      "category": "hydration"
+    },
+    {
+      "id": "recent_infection",
+      "label": "Recent infection signs",
+      "field": "recentInfection",
+      "operator": "==",
+      "value": true,
+      "points": 2,
+      "category": "symptom"
+    },
+    {
+      "id": "missed_doses_ge_2",
+      "label": "Two or more missed doses in 14 days",
+      "field": "missedDoses14d",
+      "operator": ">=",
+      "value": 2,
+      "points": 2,
+      "category": "adherence"
+    },
+    {
+      "id": "days_since_visit_gt_30",
+      "label": "No follow-up visit for more than 30 days",
+      "field": "daysSinceVisit",
+      "operator": "between_exclusive_lower",
+      "min": 30,
+      "max": 60,
+      "points": 1,
+      "category": "continuity"
+    },
+    {
+      "id": "days_since_visit_gt_60",
+      "label": "No follow-up visit for more than 60 days",
+      "field": "daysSinceVisit",
+      "operator": ">",
+      "value": 60,
+      "points": 2,
+      "category": "continuity"
+    },
+    {
+      "id": "prior_crises_ge_2",
+      "label": "Two or more prior crisis episodes in 12 months",
+      "field": "priorCrises12m",
+      "operator": ">=",
+      "value": 2,
+      "points": 2,
+      "category": "history"
+    },
+    {
+      "id": "extreme_temperature",
+      "label": "Extreme temperature recorded",
+      "field": "extremeTemperature",
+      "operator": "==",
+      "value": true,
+      "points": 1,
+      "category": "vitals"
+    },
+    {
+      "id": "pallor_or_yellow_eyes",
+      "label": "Pallor or yellow eyes observed",
+      "field": "pallorOrYellowEyes",
+      "operator": "==",
+      "value": true,
+      "points": 2,
+      "category": "symptom"
+    }
+  ],
+  "redFlags": [
+    {
+      "id": "chest_pain_or_breathlessness",
+      "label": "Chest pain or breathlessness",
+      "message": "Refer Immediately",
+      "enabled": true
+    },
+    {
+      "id": "severe_abdominal_pain_distension",
+      "label": "Severe abdominal pain with distension",
+      "message": "Refer Immediately",
+      "enabled": true
+    },
+    {
+      "id": "pain_with_severe_pallor",
+      "label": "Pain with severe pallor",
+      "message": "Refer Immediately",
+      "enabled": true
+    },
+    {
+      "id": "joint_swelling_or_redness",
+      "label": "Joint swelling or redness",
+      "message": "Refer Immediately",
+      "enabled": true
+    },
+    {
+      "id": "severe_headache_or_limb_weakness",
+      "label": "Severe headache or limb weakness",
+      "message": "Refer Immediately",
+      "enabled": true
+    },
+    {
+      "id": "stroke_signs",
+      "label": "Stroke signs (face droop, arm weakness, slurred speech)",
+      "message": "Refer Immediately",
+      "enabled": true
+    },
+    {
+      "id": "any_fever_or_infection",
+      "label": "Any fever or infection",
+      "message": "Refer Immediately",
+      "enabled": true
+    },
+    {
+      "id": "severe_illness_child_under_2",
+      "label": "Severe illness in a child under 2 years",
+      "message": "Refer Immediately",
+      "enabled": true
+    }
+  ]
+}

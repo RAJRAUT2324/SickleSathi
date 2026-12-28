@@ -1,0 +1,21 @@
+[
+  {
+    "id": "usr-doc-1",
+    "username": "doctor1",
+    "name": "Dr. Anjali Deshmukh",
+    "role": "DOCTOR",
+    "phc": "PHC Mul",
+    "district": "Chandrapur (Demo)",
+    "language": "en"
+  },
+  {
+    "id": "usr-asha-1",
+    "username": "asha1",
+    "name": "Sunita Pawar",
+    "role": "ASHA",
+    "village": "Saoli",
+    "phc": "PHC Mul",
+    "district": "Chandrapur (Demo)",
+    "language": "mr"
+  }
+]

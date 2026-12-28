@@ -1,0 +1,122 @@
+package com.sicklesathi.common.model;
+
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+@Document(collection = "rules")
+public class RulesConfig {
+    public static class Thresholds {
+        private int lowMax = 3;
+        private int moderateMax = 6;
+        private int highMin = 7;
+
+        public int getLowMax() { return lowMax; }
+        public void setLowMax(int lowMax) { this.lowMax = lowMax; }
+        public int getModerateMax() { return moderateMax; }
+        public void setModerateMax(int moderateMax) { this.moderateMax = moderateMax; }
+        public int getHighMin() { return highMin; }
+        public void setHighMin(int highMin) { this.highMin = highMin; }
+    }
+
+    public static class WeightRule {
+        private String id;
+        private String label;
+        private String field;
+        private String operator;
+        private Object value;
+        private Integer min;
+        private Integer max;
+        private int points;
+        private String category;
+
+        public String getId() { return id; }
+        public void setId(String id) { this.id = id; }
+        public String getLabel() { return label; }
+        public void setLabel(String label) { this.label = label; }
+        public String getField() { return field; }
+        public void setField(String field) { this.field = field; }
+        public String getOperator() { return operator; }
+        public void setOperator(String operator) { this.operator = operator; }
+        public Object getValue() { return value; }
+        public void setValue(Object value) { this.value = value; }
+        public Integer getMin() { return min; }
+        public void setMin(Integer min) { this.min = min; }
+        public Integer getMax() { return max; }
+        public void setMax(Integer max) { this.max = max; }
+        public int getPoints() { return points; }
+        public void setPoints(int points) { this.points = points; }
+        public String getCategory() { return category; }
+        public void setCategory(String category) { this.category = category; }
+    }
+
+    public static class RedFlagRule {
+        private String id;
+        private String label;
+        private String message = "Refer Immediately";
+        private boolean enabled = true;
+
+        public String getId() { return id; }
+        public void setId(String id) { this.id = id; }
+        public String getLabel() { return label; }
+        public void setLabel(String label) { this.label = label; }
+        public String getMessage() { return message; }
+        public void setMessage(String message) { this.message = message; }
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    }
+
+    @Id
+    private String id;
+    private String version = "1.0.0";
+    private String disclaimer = "Illustrative weights. Clinical review required.";
+    private String redFlagMessage = "Refer Immediately";
+    private int referralEscalationHours = 24;
+    private int lookbackDays = 14;
+    private int cbcDueDays = 75;
+    private int overdueVisitDays = 30;
+    private int severelyOverdueVisitDays = 60;
+    private double extremeTempLowC = 15.0;
+    private double extremeTempHighC = 38.0;
+    private Thresholds thresholds = new Thresholds();
+    private List<WeightRule> weights = new ArrayList<>();
+    private List<RedFlagRule> redFlags = new ArrayList<>();
+    private String updatedBy;
+    private Instant updatedAt;
+
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+    public String getVersion() { return version; }
+    public void setVersion(String version) { this.version = version; }
+    public String getDisclaimer() { return disclaimer; }
+    public void setDisclaimer(String disclaimer) { this.disclaimer = disclaimer; }
+    public String getRedFlagMessage() { return redFlagMessage; }
+    public void setRedFlagMessage(String redFlagMessage) { this.redFlagMessage = redFlagMessage; }
+    public int getReferralEscalationHours() { return referralEscalationHours; }
+    public void setReferralEscalationHours(int referralEscalationHours) { this.referralEscalationHours = referralEscalationHours; }
+    public int getLookbackDays() { return lookbackDays; }
+    public void setLookbackDays(int lookbackDays) { this.lookbackDays = lookbackDays; }
+    public int getCbcDueDays() { return cbcDueDays; }
+    public void setCbcDueDays(int cbcDueDays) { this.cbcDueDays = cbcDueDays; }
+    public int getOverdueVisitDays() { return overdueVisitDays; }
+    public void setOverdueVisitDays(int overdueVisitDays) { this.overdueVisitDays = overdueVisitDays; }
+    public int getSeverelyOverdueVisitDays() { return severelyOverdueVisitDays; }
+    public void setSeverelyOverdueVisitDays(int severelyOverdueVisitDays) { this.severelyOverdueVisitDays = severelyOverdueVisitDays; }
+    public double getExtremeTempLowC() { return extremeTempLowC; }
+    public void setExtremeTempLowC(double extremeTempLowC) { this.extremeTempLowC = extremeTempLowC; }
+    public double getExtremeTempHighC() { return extremeTempHighC; }
+    public void setExtremeTempHighC(double extremeTempHighC) { this.extremeTempHighC = extremeTempHighC; }
+    public Thresholds getThresholds() { return thresholds; }
+    public void setThresholds(Thresholds thresholds) { this.thresholds = thresholds; }
+    public List<WeightRule> getWeights() { return weights; }
+    public void setWeights(List<WeightRule> weights) { this.weights = weights; }
+    public List<RedFlagRule> getRedFlags() { return redFlags; }
+    public void setRedFlags(List<RedFlagRule> redFlags) { this.redFlags = redFlags; }
+    public String getUpdatedBy() { return updatedBy; }
+    public void setUpdatedBy(String updatedBy) { this.updatedBy = updatedBy; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+}

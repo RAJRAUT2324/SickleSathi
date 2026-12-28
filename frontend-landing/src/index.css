@@ -1,0 +1,24 @@
+@import '../../shared/design-tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-size: 16px;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--ss-font-body);
+    color: var(--ss-text);
+    background-color: var(--ss-bg);
+    line-height: 1.5;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--ss-font-heading);
+    color: var(--ss-text);
+  }
+}
