@@ -47,7 +47,7 @@ export function CounselingPage() {
   const chartData = result
     ? [
         { name: t('outcomeDisease'), value: result.outcomeProbabilities.disease, color: '#B91C1C' },
-        { name: t('outcomeCarrier'), value: result.outcomeProbabilities.carrier, color: '#B45309' },
+        { name: t('outcomeCarrier'), value: result.outcomeProbabilities.carrier, color: '#D97706' },
         { name: t('outcomeNormal'), value: result.outcomeProbabilities.normal, color: '#15803D' },
       ]
     : [];
@@ -61,8 +61,8 @@ export function CounselingPage() {
 
       <form onSubmit={handleCalculate} className="clinical-card p-5 space-y-5">
         {/* Consent First */}
-        <div className="rounded-md border border-blue-200 bg-blue-50/50 p-4 space-y-2.5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-blue-900">
+        <div className="rounded-card border border-border bg-brand-tint/40 p-4 space-y-2.5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-brand">
             <ShieldCheck className="h-4 w-4" />
             Consent Verification (Required)
           </div>
@@ -71,7 +71,7 @@ export function CounselingPage() {
               type="checkbox"
               checked={consent1}
               onChange={(e) => setConsent1(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300 text-primary"
+              className="h-4 w-4 rounded border-border accent-brand"
             />
             {t('consentPerson1')}
           </label>
@@ -80,7 +80,7 @@ export function CounselingPage() {
               type="checkbox"
               checked={consent2}
               onChange={(e) => setConsent2(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300 text-primary"
+              className="h-4 w-4 rounded border-border accent-brand"
             />
             {t('consentPerson2')}
           </label>
@@ -125,7 +125,7 @@ export function CounselingPage() {
             type="checkbox"
             checked={referToCounselor}
             onChange={(e) => setReferToCounselor(e.target.checked)}
-            className="h-4 w-4 rounded border-gray-300 text-primary"
+            className="h-4 w-4 rounded border-border accent-brand"
           />
           {t('referToCounselor')}
         </label>

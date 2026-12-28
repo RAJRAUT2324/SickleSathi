@@ -10,6 +10,9 @@ backend/.mvn/wrapper/maven-wrapper.jar
 *.log
 
 # Node / Vite
+frontend-landing/node_modules/
+frontend-landing/dist/
+frontend-landing/.vite/
 frontend-asha/node_modules/
 frontend-asha/dist/
 frontend-asha/.vite/

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Phone, PlusCircle, ShieldAlert, Lock, Unlock, Info } from 'lucide-react';
+import { ArrowLeft, Info, Lock, Phone, PlusCircle, ShieldAlert, Unlock } from 'lucide-react';
 import { api } from '../lib/api';
 import { PatientDetail, PatientEvent } from '../types';
 import { RiskBadge } from '../components/RiskBadge';
+import { AlertBox, Breadcrumbs, Button, Card, EmptyState, Skeleton } from '../components/ui';
+
+type TabId = 'overview' | 'timeline' | 'tasks' | 'family';
 
 export function PatientDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -12,6 +15,7 @@ export function PatientDetailPage() {
 
   const [patient, setPatient] = useState<PatientDetail | null>(null);
   const [events, setEvents] = useState<PatientEvent[]>([]);
+  const [activeTab, setActiveTab] = useState<TabId>('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -64,7 +68,18 @@ export function PatientDetailPage() {
     }
   };
 
-  if (loading) return <div className="clinical-card p-8 text-center text-gray-600">{t('loading')}</div>;
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-8 w-56" />
+        <Card className="p-6 space-y-3">
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-4 w-72" />
+        </Card>
+      </div>
+    );
+  }
+
   if (error || !patient) {
     return (
       <div className="space-y-4">
@@ -72,230 +87,272 @@ export function PatientDetailPage() {
           <ArrowLeft className="h-4 w-4" />
           {t('back')}
         </Link>
-        <div className="rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{error || 'Patient not found'}</div>
+        <AlertBox variant="danger">{error || 'Patient not found'}</AlertBox>
       </div>
     );
   }
 
   const risk = patient.latestRisk;
   const ml = risk?.mlSecondOpinion;
+  const tabs: { id: TabId; label: string }[] = [
+    { id: 'overview', label: t('tabOverview', 'Overview') },
+    { id: 'timeline', label: t('timeline') },
+    { id: 'tasks', label: t('tabTasks', 'Tasks') },
+    { id: 'family', label: t('tabFamily', 'Family') },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to="/" className="btn-secondary text-sm px-3 py-2">
-          <ArrowLeft className="h-4 w-4" />
-          {t('back')}
-        </Link>
-        <div className="flex flex-wrap gap-2">
-          <Link to={`/events/new?patientId=${patient.id}`} className="btn-primary text-sm px-3.5 py-2">
-            <PlusCircle className="h-4 w-4" />
-            {t('navAddEvent')}
+      <div>
+        <Breadcrumbs items={[{ label: t('tabPatients', 'Patients') }, { label: patient.name }]} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link to="/" className="btn-secondary text-sm px-3 py-2">
+            <ArrowLeft className="h-4 w-4" />
+            {t('back')}
           </Link>
-          <button type="button" onClick={handleQuickReferral} className="btn-secondary text-sm px-3.5 py-2">
-            {t('quickReferral')}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <Link to={`/events/new?patientId=${patient.id}`} className="btn-primary text-sm px-3.5 py-2">
+              <PlusCircle className="h-4 w-4" />
+              {t('navAddEvent')}
+            </Link>
+            <Button variant="secondary" size="sm" onClick={handleQuickReferral}>
+              {t('quickReferral')}
+            </Button>
+          </div>
         </div>
       </div>
 
-      {actionMsg && (
-        <div className="rounded-md border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-800">
-          {actionMsg}
-        </div>
-      )}
+      {actionMsg && <AlertBox variant="success">{actionMsg}</AlertBox>}
 
-      {/* Red Flag Banner */}
       {risk?.level === 'RED_FLAG' && (
-        <div className="rounded-lg border border-red-300 bg-red-50 p-4" role="alert">
+        <AlertBox variant="danger" className="border-2 border-risk-redflag">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3">
-              <ShieldAlert className="h-6 w-6 text-red-700 shrink-0 mt-0.5" />
+              <ShieldAlert className="h-6 w-6 text-risk-redflag shrink-0 mt-0.5" />
               <div>
-                <h2 className="text-lg font-semibold text-red-900">{t('referImmediately')}</h2>
-                <ul className="mt-1 list-disc list-inside text-sm text-red-800">
-                  {risk.redFlagReasons.map((r) => (
-                    <li key={r}>{r}</li>
-                  ))}
-                </ul>
+                <h2 className="font-heading text-lg font-bold text-risk-redflag">{t('referImmediately')}</h2>
+                <p className="mt-1 text-sm text-red-900">{risk.redFlagReasons.join('; ')}</p>
               </div>
             </div>
-            <div className="flex gap-2">
-              <a href="tel:108" className="btn-danger">
+            <div className="flex flex-wrap gap-2">
+              <a href="tel:108" className="btn-danger text-sm">
                 <Phone className="h-4 w-4" />
                 {t('call108')}
               </a>
-              <a href={`tel:${patient.phcPhone || '108'}`} className="btn-secondary border-red-700 text-red-800">
+              <a href={`tel:${patient.phcPhone || '108'}`} className="btn-secondary border-risk-redflag text-risk-redflag text-sm">
                 <Phone className="h-4 w-4" />
                 {t('callPhc')}
               </a>
             </div>
           </div>
-        </div>
+        </AlertBox>
       )}
 
-      {/* Profile Header */}
-      <div className="clinical-card p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-semibold text-gray-900">{patient.name}</h1>
-              {risk && <RiskBadge level={risk.level} />}
-            </div>
-            <p className="mt-1 text-sm text-gray-600">
-              {patient.syntheticId} · {patient.provisionalId} · {patient.age} {t('ageYears')} · {patient.sex} · {patient.village}, {patient.district}
-            </p>
-          </div>
+      {/* Profile Header Card */}
+      <Card className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="font-heading text-[28px] font-bold text-ink">{patient.name}</h1>
+          {risk && <RiskBadge level={risk.level} />}
         </div>
+        <p className="mt-1 text-sm text-ink-secondary">
+          {patient.syntheticId} · {patient.provisionalId} · {patient.age} {t('ageYears')} · {patient.sex} · {patient.village}, {patient.district}
+        </p>
 
-        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-          <div className="rounded-md border border-gray-200 p-3">
-            <div className="text-gray-500">{t('genotypeLabel')}</div>
+        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+          <div className="rounded-control border border-border bg-surface p-3">
+            <div className="text-ink-secondary">{t('genotypeLabel')}</div>
             {patient.geneticConsentGranted ? (
-              <div className="mt-1 flex items-center gap-1.5 font-semibold text-gray-900">
-                <Unlock className="h-4 w-4 text-green-700" />
+              <div className="mt-1 flex items-center gap-1.5 font-semibold text-ink">
+                <Unlock className="h-4 w-4 text-risk-low" />
                 {patient.genotype}
               </div>
             ) : (
-              <div className="mt-1 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-gray-600">
+              <div className="mt-1 space-y-1">
+                <div className="flex items-center gap-1.5 text-ink-secondary">
                   <Lock className="h-4 w-4" />
-                  {t('genotypeMasked')}
+                  <span>{t('genotypeMasked')}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleGrantGeneticConsent}
-                  className="text-xs font-medium text-primary hover:underline"
-                >
+                <button type="button" onClick={handleGrantGeneticConsent} className="text-xs font-semibold text-brand hover:underline">
                   {t('grantGeneticConsent')}
                 </button>
               </div>
             )}
           </div>
-          <div className="rounded-md border border-gray-200 p-3">
-            <div className="text-gray-500">{t('lastVisit')}</div>
-            <div className="mt-1 font-semibold text-gray-900">{patient.lastVisitDate || '—'}</div>
+          <div className="rounded-control border border-border bg-surface p-3">
+            <div className="text-ink-secondary">{t('lastVisit')}</div>
+            <div className="mt-1 font-semibold text-ink">{patient.lastVisitDate || '—'}</div>
           </div>
-          <div className="rounded-md border border-gray-200 p-3">
-            <div className="text-gray-500">{t('lastCbc')}</div>
-            <div className="mt-1 font-semibold text-gray-900">{patient.lastCbcDate || '—'}</div>
+          <div className="rounded-control border border-border bg-surface p-3">
+            <div className="text-ink-secondary">{t('lastCbc')}</div>
+            <div className="mt-1 font-semibold text-ink">{patient.lastCbcDate || '—'}</div>
           </div>
-          <div className="rounded-md border border-gray-200 p-3">
-            <div className="text-gray-500">{t('priorCrises')}</div>
-            <div className="mt-1 font-semibold text-gray-900">{patient.priorCrises12m}</div>
+          <div className="rounded-control border border-border bg-surface p-3">
+            <div className="text-ink-secondary">{t('priorCrises')}</div>
+            <div className="mt-1 font-semibold text-ink">{patient.priorCrises12m}</div>
           </div>
         </div>
+      </Card>
+
+      {/* Tabs */}
+      <div className="border-b border-border flex flex-wrap gap-1" role="tablist">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`ss-transition min-h-[44px] border-b-2 px-4 py-2 text-sm font-semibold leading-snug ${
+              activeTab === tab.id
+                ? 'border-brand text-brand'
+                : 'border-transparent text-ink-secondary hover:text-ink'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Why this risk? Panel */}
-        <section className="clinical-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-gray-900">{t('whyThisRisk')}</h2>
-            {risk && risk.level !== 'RED_FLAG' && (
-              <span className="rounded border border-gray-200 bg-gray-50 px-2.5 py-1 text-sm font-semibold text-gray-800">
-                {t('score')}: {risk.score}
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-gray-500">{t('weightsDisclaimer')}</p>
-
-          {risk?.level === 'RED_FLAG' ? (
-            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
-              <p className="font-semibold">{t('referImmediately')}</p>
-              <p className="mt-1">{risk.redFlagReasons.join('; ')}</p>
+      {activeTab === 'overview' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card className="p-5 sm:p-6 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="ss-heading-accent font-heading text-[18px] font-bold">{t('whyThisRisk')}</h2>
+              {risk && risk.level !== 'RED_FLAG' && (
+                <span className="rounded-full border border-border bg-surface px-3 py-1 text-sm font-semibold text-ink">
+                  {t('score')}: {risk.score}
+                </span>
+              )}
             </div>
-          ) : risk && risk.firedRules.length > 0 ? (
-            <ul className="divide-y divide-gray-200 border border-gray-200 rounded-md">
-              {risk.firedRules.map((rule) => (
-                <li key={rule.ruleId} className="flex items-center justify-between px-3 py-2.5 text-sm">
-                  <div>
-                    <div className="font-medium text-gray-900">{rule.label}</div>
-                    <div className="text-gray-500">{rule.detail}</div>
-                  </div>
-                  <span className="font-semibold text-gray-800">+{rule.points}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-gray-600">{risk?.summaryReason || 'No active risk signals.'}</p>
-          )}
-        </section>
+            <p className="text-xs text-ink-secondary">{t('weightsDisclaimer')}</p>
 
-        {/* Experimental ML Second Opinion Card */}
-        <section className="clinical-card p-5 space-y-3">
-          <div className="flex items-center gap-2">
-            <Info className="h-5 w-5 text-primary shrink-0" />
-            <h2 className="text-lg font-semibold text-gray-900">{t('mlSecondOpinion')}</h2>
-          </div>
+            {risk?.level === 'RED_FLAG' ? (
+              <AlertBox variant="danger">
+                <p className="font-semibold">{t('referImmediately')}</p>
+                <p className="mt-1">{risk.redFlagReasons.join('; ')}</p>
+              </AlertBox>
+            ) : risk && risk.firedRules.length > 0 ? (
+              <ul className="divide-y divide-border rounded-control border border-border">
+                {risk.firedRules.map((rule) => (
+                  <li key={rule.ruleId} className="flex items-center justify-between gap-3 px-3.5 py-3 text-sm">
+                    <div>
+                      <div className="font-semibold text-ink">{rule.label}</div>
+                      <div className="text-ink-secondary">{rule.detail}</div>
+                    </div>
+                    <span className="font-bold text-brand shrink-0">+{rule.points}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-secondary">{risk?.summaryReason || 'No active risk signals.'}</p>
+            )}
+          </Card>
 
-          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed">
-            {t('mlDisclaimer')}
-          </div>
-
-          {ml ? (
-            <div className="space-y-3 text-sm">
-              <div className="flex items-center justify-between rounded-md border border-gray-200 p-3">
-                <span className="text-gray-700">{t('mlProbability')}</span>
-                <span className="text-lg font-semibold text-gray-900">{Math.round(ml.probability * 100)}%</span>
-              </div>
-              {ml.topFeatures && ml.topFeatures.length > 0 && (
-                <div>
-                  <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
-                    Top Contributing Features
-                  </div>
+          <Card className="p-5 sm:p-6 space-y-3">
+            <div className="flex items-center gap-2">
+              <Info className="h-5 w-5 text-brand shrink-0" />
+              <h2 className="font-heading text-[18px] font-bold">{t('mlSecondOpinion')}</h2>
+            </div>
+            <AlertBox variant="warning">
+              Experimental, trained on synthetic data, does not change the risk level.
+            </AlertBox>
+            {ml ? (
+              <div className="space-y-3 text-sm">
+                <div className="flex items-center justify-between rounded-control border border-border bg-surface p-3.5">
+                  <span className="text-ink-secondary">{t('mlProbability')}</span>
+                  <span className="font-heading text-xl font-bold text-ink">{Math.round(ml.probability * 100)}%</span>
+                </div>
+                {ml.topFeatures && ml.topFeatures.length > 0 && (
                   <ul className="space-y-1.5">
                     {ml.topFeatures.map((f) => (
-                      <li key={f.feature} className="flex items-center justify-between rounded border border-gray-100 bg-gray-50 px-2.5 py-1.5">
-                        <span className="font-mono text-xs text-gray-800">{f.feature}</span>
-                        <span className="text-xs text-gray-600">{(f.importance * 100).toFixed(1)}% ({f.direction})</span>
+                      <li key={f.feature} className="flex items-center justify-between rounded-control border border-border px-3 py-2">
+                        <span className="font-mono text-xs text-ink">{f.feature}</span>
+                        <span className="text-xs text-ink-secondary">{(f.importance * 100).toFixed(1)}% ({f.direction})</span>
                       </li>
                     ))}
                   </ul>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-gray-600">{t('mlUnavailable')}</p>
-          )}
-        </section>
-      </div>
-
-      {/* Dated Timeline */}
-      <section className="clinical-card p-5">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">{t('timeline')}</h2>
-        {events.length === 0 ? (
-          <p className="text-sm text-gray-600">{t('noEvents')}</p>
-        ) : (
-          <ol className="space-y-3">
-            {events.map((ev) => (
-              <li key={ev.id} className="rounded-md border border-gray-200 p-3.5 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-gray-900">{t(`type_${ev.type}`, ev.type)}</span>
-                    {ev.severity !== null && ev.severity !== undefined && (
-                      <span className="rounded border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs text-gray-700">
-                        {t('severity')}: {ev.severity}/10
-                      </span>
-                    )}
-                    {ev.syncedFromOffline && (
-                      <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs text-blue-800">
-                        Offline synced
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-gray-500">{ev.eventDate}</span>
-                </div>
-                {ev.missedDoseReason && (
-                  <p className="mt-1 text-gray-700">
-                    {t('missedDoseReason')}: {ev.missedDoseReason}
-                  </p>
                 )}
-                {ev.notes && <p className="mt-1 text-gray-700">{ev.notes}</p>}
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+              </div>
+            ) : (
+              <p className="text-sm text-ink-secondary">{t('mlUnavailable')}</p>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {activeTab === 'timeline' && (
+        <Card className="p-5 sm:p-6">
+          {events.length === 0 ? (
+            <EmptyState icon={<Info className="h-6 w-6" />} title={t('noEvents')} />
+          ) : (
+            <ol className="space-y-3">
+              {events.map((ev) => (
+                <li key={ev.id} className="rounded-control border border-border bg-surface p-4 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-ink">{t(`type_${ev.type}`, ev.type)}</span>
+                      {ev.severity !== null && ev.severity !== undefined && (
+                        <span className="rounded-full border border-border bg-white px-2.5 py-0.5 text-xs font-medium text-ink-secondary">
+                          {t('severity')}: {ev.severity}/10
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-ink-secondary">{ev.eventDate}</span>
+                  </div>
+                  {ev.notes && <p className="mt-1.5 text-ink">{ev.notes}</p>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+      )}
+
+      {activeTab === 'tasks' && (
+        <Card className="p-5 sm:p-6 space-y-3">
+          {patient.tasks.length === 0 ? (
+            <EmptyState icon={<Info className="h-6 w-6" />} title={t('noTasks')} />
+          ) : (
+            patient.tasks.map((task) => (
+              <div key={task.id} className="rounded-control border border-border p-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-ink">{task.title}</div>
+                  <div className="text-sm text-ink-secondary">Due: {task.dueDate}</div>
+                </div>
+                <span className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-ink">
+                  {t(`status_${task.status}`)}
+                </span>
+              </div>
+            ))
+          )}
+        </Card>
+      )}
+
+      {activeTab === 'family' && (
+        <Card className="p-5 sm:p-6 space-y-3">
+          {!patient.household ? (
+            <EmptyState icon={<Info className="h-6 w-6" />} title="No household linked yet." />
+          ) : (
+            <>
+              <div className="font-heading text-lg font-bold text-ink">{patient.household.headName}</div>
+              <ul className="divide-y divide-border rounded-control border border-border">
+                {patient.household.members.map((m) => (
+                  <li key={m.memberId} className="flex items-center justify-between px-4 py-3 text-sm">
+                    <span>
+                      <span className="font-semibold text-ink">{m.name}</span>{' '}
+                      <span className="text-ink-secondary">({m.relation}, {m.age} {t('ageYears')})</span>
+                    </span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      m.screeningStatus === 'SCREENED' ? 'bg-risk-lowBg text-risk-low' : 'bg-risk-moderateBg text-risk-moderate'
+                    }`}>
+                      {m.screeningStatus}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

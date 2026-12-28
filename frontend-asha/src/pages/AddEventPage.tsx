@@ -239,16 +239,35 @@ export function AddEventPage() {
           </select>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="flex items-center justify-between">
+        <label className="text-sm font-semibold text-ink">{t('eventType')}</label>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        {EVENT_TYPES.map((et) => (
+          <button
+            key={et}
+            type="button"
+            onClick={() => setType(et)}
+            className={`ss-transition min-h-[44px] rounded-control border px-3 py-2 text-sm font-semibold text-left ${
+              type === et
+                ? 'border-brand bg-brand-tint text-brand'
+                : 'border-border bg-white text-ink-secondary hover:bg-surface hover:text-ink'
+            }`}
+          >
+            {t(`type_${et}`)}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="event-type" className="block text-sm font-medium text-gray-800 mb-1">
+            <label htmlFor="event-type" className="block text-sm font-medium text-ink mb-1">
               {t('eventType')}
             </label>
             <select
               id="event-type"
               value={type}
               onChange={(e) => setType(e.target.value)}
-              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2.5"
+              className="w-full min-h-[44px] rounded-control border border-border bg-white px-3 py-2.5"
             >
               {EVENT_TYPES.map((et) => (
                 <option key={et} value={et}>
@@ -286,7 +305,7 @@ export function AddEventPage() {
               max={10}
               value={severity}
               onChange={(e) => setSeverity(Number(e.target.value))}
-              className="w-full accent-primary"
+              className="w-full accent-brand"
             />
           </div>
         )}
@@ -348,7 +367,7 @@ export function AddEventPage() {
               type="checkbox"
               checked={yellowEyes}
               onChange={(e) => setYellowEyes(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300 text-primary"
+              className="h-4 w-4 rounded border-border accent-brand"
             />
             {t('yellowEyes')}
           </label>
@@ -402,7 +421,7 @@ export function AddEventPage() {
           </div>
           <p className="text-xs text-gray-500 mb-1.5">{t('voiceHint')}</p>
           {voiceNotice && (
-            <p className="mb-1.5 rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs text-blue-800">
+            <p className="mb-1.5 rounded-control border border-brand/20 bg-brand-tint px-2.5 py-1 text-xs text-brand">
               {voiceNotice}
             </p>
           )}
@@ -411,7 +430,7 @@ export function AddEventPage() {
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-full rounded-control border border-border px-3 py-2 text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
           />
         </div>
 

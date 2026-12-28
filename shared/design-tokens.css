@@ -1,0 +1,76 @@
+/*
+ * SickleSathi Shared Design System Tokens
+ * White & Clinical Red — NHS/GOV.UK clarity + Stripe/Linear precision.
+ * No gradients, no glassmorphism, no neon, 150ms hover/focus transitions only.
+ */
+:root {
+  /* Brand & Neutrals */
+  --ss-bg: #ffffff;
+  --ss-surface: #f8f9fb;
+  --ss-border: #e5e7eb;
+  --ss-text: #111827;
+  --ss-text-secondary: #4b5563;
+
+  --ss-brand: #c8102e;
+  --ss-brand-hover: #a30d25;
+  --ss-brand-tint: #fdecef;
+
+  /* Clinical Risk Status ONLY (never decorative) */
+  --ss-risk-redflag: #b91c1c;
+  --ss-risk-redflag-bg: #fef2f2;
+  --ss-risk-redflag-border: #f87171;
+
+  --ss-risk-high: #dc2626;
+  --ss-risk-high-bg: #fef2f2;
+  --ss-risk-high-border: #fecaca;
+
+  --ss-risk-moderate: #d97706;
+  --ss-risk-moderate-bg: #fffbeb;
+  --ss-risk-moderate-border: #fcd34d;
+
+  --ss-risk-low: #15803d;
+  --ss-risk-low-bg: #f0fdf4;
+  --ss-risk-low-border: #bbf7d0;
+
+  /* Typography */
+  --ss-font-heading: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
+  --ss-font-body: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Radii & Shadows */
+  --ss-radius-card: 12px;
+  --ss-radius-control: 8px;
+  --ss-shadow-card: 0 1px 3px rgba(17, 24, 39, 0.05), 0 1px 2px rgba(17, 24, 39, 0.03);
+
+  /* Layout */
+  --ss-max-width: 1200px;
+  --ss-touch-min: 44px;
+}
+
+/* Signature subtle red accent rule under section headings */
+.ss-heading-accent {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 10px;
+}
+
+.ss-heading-accent::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 36px;
+  height: 3px;
+  border-radius: 2px;
+  background-color: var(--ss-brand);
+}
+
+/* Devanagari-safe wrapping & transitions */
+.ss-transition {
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+/* Global accessible focus ring in brand red */
+:focus-visible {
+  outline: 2px solid var(--ss-brand);
+  outline-offset: 2px;
+}

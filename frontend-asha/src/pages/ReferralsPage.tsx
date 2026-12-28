@@ -83,7 +83,7 @@ export function ReferralsPage() {
                     <p className="mt-1 text-sm text-gray-600">
                       {ref.village} · Referred: {new Date(ref.referredAt).toLocaleString()}
                     </p>
-                    <Link to={`/patients/${ref.patientId}`} className="text-sm font-medium text-primary hover:underline">
+                    <Link to={`/patients/${ref.patientId}`} className="text-sm font-medium text-brand hover:underline">
                       {t('patientProfile')}
                     </Link>
                   </div>
@@ -98,11 +98,11 @@ export function ReferralsPage() {
                         key={step}
                         className={`flex items-center gap-1.5 rounded-md border px-2.5 py-2 text-xs font-medium ${
                           reached
-                            ? 'border-blue-200 bg-blue-50 text-blue-900'
+                            ? 'border-brand/30 bg-brand-tint text-brand'
                             : 'border-gray-200 bg-gray-50 text-gray-500'
                         }`}
                       >
-                        <CheckCircle2 className={`h-4 w-4 shrink-0 ${reached ? 'text-primary' : 'text-gray-300'}`} />
+                        <CheckCircle2 className={`h-4 w-4 shrink-0 ${reached ? 'text-brand' : 'text-gray-300'}`} />
                         {t(`ref_${step}`)}
                       </div>
                     );

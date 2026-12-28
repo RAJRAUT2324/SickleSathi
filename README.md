@@ -33,8 +33,10 @@ SickleSathi combines an offline-capable **ASHA worker portal**, a **Doctor monit
   - `src/main/java/com/sicklesathi/doctor/` — Doctor endpoints (`doctor/overview`, `doctor/analytics`, `doctor/referrals`, `doctor/patients`, `patients/{id}/handover`, `rules`), MongoDB aggregations
   - `models/` — original notebook, synthetic dataset, and baseline pickle from `model` branch
 - `ml-service/` — FastAPI `GET /health` & `POST /predict`, `train.py`, `MODEL_CARD.md`, `models/feature_columns.json`
-- `frontend-asha/` — React + Vite + TypeScript + Tailwind + i18next (EN/MR/HI) + PWA + Dexie + Web Speech API voice notes
-- `frontend-doctor/` — React + Vite + TypeScript + Tailwind + i18next (EN/MR/HI) + Recharts + TanStack Query + printable Handover Summary
+- `frontend-landing/` — Unified entry landing page (React + Vite + Tailwind + i18next EN/MR/HI, port `5175`)
+- `frontend-asha/` — React + Vite + TypeScript + Tailwind + i18next (EN/MR/HI) + PWA + Dexie + Web Speech API voice notes (port `5173`)
+- `frontend-doctor/` — React + Vite + TypeScript + Tailwind + i18next (EN/MR/HI) + Recharts + TanStack Query + printable Handover Summary (port `5174`)
+- `shared/design-tokens.css` — Unified white & red design tokens (`#FFFFFF`, `#C8102E`, `Plus Jakarta Sans`, `Inter`, `Noto Sans Devanagari`)
 - `docs/` — `rules.json` (single source of truth), `API.md`, `DOCTOR.md`, `README.md`
 
 ## Environment Variables (`.env`)
@@ -63,6 +65,7 @@ Copy `.env.example` to `.env` (never commit `.env`):
 ```bash
 docker compose up --build
 ```
+- Landing Page: `http://localhost:5175`
 - ASHA Portal: `http://localhost:5173`
 - Doctor Portal: `http://localhost:5174`
 - Backend API: `http://localhost:8080/api`

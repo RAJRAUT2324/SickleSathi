@@ -5,46 +5,68 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Noto Sans Devanagari', 'sans-serif'],
+        heading: ['"Plus Jakarta Sans"', '"Noto Sans Devanagari"', 'system-ui', 'sans-serif'],
+        sans: ['Inter', '"Noto Sans Devanagari"', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
       },
       colors: {
-        border: '#E2E8F0',
-        input: '#CBD5E1',
-        ring: '#1D4ED8',
+        border: '#E5E7EB',
+        input: '#E5E7EB',
+        ring: '#C8102E',
         background: '#FFFFFF',
-        foreground: '#0F172A',
+        foreground: '#111827',
+        bg: '#FFFFFF',
+        surface: '#F8F9FB',
+        ink: {
+          DEFAULT: '#111827',
+          secondary: '#4B5563',
+        },
         primary: {
-          DEFAULT: '#1D4ED8',
-          hover: '#1E40AF',
+          DEFAULT: '#C8102E',
+          hover: '#A30D25',
           foreground: '#FFFFFF',
-          soft: '#EFF6FF',
+          soft: '#FDECEF',
+        },
+        brand: {
+          DEFAULT: '#C8102E',
+          hover: '#A30D25',
+          tint: '#FDECEF',
         },
         muted: {
-          DEFAULT: '#F8FAFC',
-          foreground: '#475569',
+          DEFAULT: '#F8F9FB',
+          foreground: '#4B5563',
         },
         risk: {
           redflag: {
-            DEFAULT: '#991B1B',
+            DEFAULT: '#B91C1C',
             bg: '#FEF2F2',
-            border: '#FCA5A5',
+            border: '#F87171',
           },
           high: {
-            DEFAULT: '#B91C1C',
+            DEFAULT: '#DC2626',
             bg: '#FEF2F2',
             border: '#FECACA',
           },
           moderate: {
-            DEFAULT: '#92400E',
+            DEFAULT: '#D97706',
             bg: '#FFFBEB',
-            border: '#FDE68A',
+            border: '#FCD34D',
           },
           low: {
-            DEFAULT: '#166534',
+            DEFAULT: '#15803D',
             bg: '#F0FDF4',
             border: '#BBF7D0',
           },
         },
+      },
+      borderRadius: {
+        card: '12px',
+        control: '8px',
+      },
+      boxShadow: {
+        card: '0 1px 3px rgba(17, 24, 39, 0.05), 0 1px 2px rgba(17, 24, 39, 0.03)',
+      },
+      maxWidth: {
+        content: '1200px',
       },
       fontSize: {
         base: ['1rem', { lineHeight: '1.5' }],

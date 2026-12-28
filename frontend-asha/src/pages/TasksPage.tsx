@@ -125,7 +125,7 @@ export function TasksPage() {
                 </div>
                 <div className="text-base font-medium text-gray-900">{task.title}</div>
                 {task.notes && <p className="text-sm text-gray-600">{task.notes}</p>}
-                <Link to={`/patients/${task.patientId}`} className="text-sm font-medium text-primary hover:underline">
+                <Link to={`/patients/${task.patientId}`} className="text-sm font-medium text-brand hover:underline">
                   {t('patientProfile')}
                 </Link>
               </div>

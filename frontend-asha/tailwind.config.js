@@ -4,25 +4,42 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        heading: ['"Plus Jakarta Sans"', '"Noto Sans Devanagari"', 'system-ui', 'sans-serif'],
+        sans: ['Inter', '"Noto Sans Devanagari"', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
       },
       colors: {
-        primary: {
-          DEFAULT: '#1D4ED8',
-          hover: '#1E40AF',
-          light: '#EFF6FF',
+        bg: '#FFFFFF',
+        surface: '#F8F9FB',
+        border: '#E5E7EB',
+        ink: {
+          DEFAULT: '#111827',
+          secondary: '#4B5563',
+        },
+        brand: {
+          DEFAULT: '#C8102E',
+          hover: '#A30D25',
+          tint: '#FDECEF',
         },
         risk: {
-          high: '#B91C1C',
+          redflag: '#B91C1C',
+          redflagBg: '#FEF2F2',
+          high: '#DC2626',
           highBg: '#FEF2F2',
-          highBorder: '#FECACA',
-          mod: '#B45309',
-          modBg: '#FFFBEB',
-          modBorder: '#FDE68A',
+          moderate: '#D97706',
+          moderateBg: '#FFFBEB',
           low: '#15803D',
           lowBg: '#F0FDF4',
-          lowBorder: '#BBF7D0',
         },
+      },
+      borderRadius: {
+        card: '12px',
+        control: '8px',
+      },
+      boxShadow: {
+        card: '0 1px 3px rgba(17, 24, 39, 0.05), 0 1px 2px rgba(17, 24, 39, 0.03)',
+      },
+      maxWidth: {
+        content: '1200px',
       },
     },
   },

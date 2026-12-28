@@ -131,7 +131,7 @@ export function HouseholdsPage() {
       {/* Pregnancy Update Module */}
       <section className="clinical-card p-5 space-y-4">
         <div className="flex items-center gap-2">
-          <Baby className="h-5 w-5 text-primary" />
+          <Baby className="h-5 w-5 text-brand" />
           <h2 className="text-lg font-semibold text-gray-900">{t('pregnancySection')}</h2>
         </div>
         <form onSubmit={handleSavePregnancy} className="grid grid-cols-1 gap-4 sm:grid-cols-4 items-end">
@@ -161,7 +161,7 @@ export function HouseholdsPage() {
               type="checkbox"
               checked={isPregnant}
               onChange={(e) => setIsPregnant(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300 text-primary"
+              className="h-4 w-4 rounded border-gray-300 text-brand"
             />
             {t('pregnant')}
           </label>
@@ -197,7 +197,7 @@ export function HouseholdsPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2 font-semibold text-gray-900">
-                      <Users className="h-4 w-4 text-primary" />
+                      <Users className="h-4 w-4 text-brand" />
                       {hh.headName}
                     </div>
                     <div className="text-sm text-gray-600">
@@ -321,7 +321,7 @@ export function HouseholdsPage() {
                   type="checkbox"
                   checked={memberIsSibling}
                   onChange={(e) => setMemberIsSibling(e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300 text-primary"
+                  className="h-4 w-4 rounded border-gray-300 text-brand"
                 />
                 {t('siblingFlag')}
               </label>

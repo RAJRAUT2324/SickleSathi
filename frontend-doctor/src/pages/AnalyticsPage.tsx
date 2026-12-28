@@ -160,7 +160,7 @@ export function AnalyticsPage() {
                         type="monotone"
                         dataKey="overdueCount"
                         name={t('analytics.overdueTasksLabel')}
-                        stroke="#1D4ED8"
+                        stroke="#C8102E"
                         strokeWidth={2}
                         dot={{ r: 3 }}
                       />
@@ -261,7 +261,7 @@ export function AnalyticsPage() {
                       <XAxis type="number" allowDecimals={false} tick={{ fill: '#334155', fontSize: 12 }} />
                       <YAxis type="category" dataKey="label" width={140} tick={{ fill: '#334155', fontSize: 12 }} />
                       <Tooltip />
-                      <Bar dataKey="count" name={t('common.count')} fill="#1D4ED8" radius={[0, 4, 4, 0]} />
+                      <Bar dataKey="count" name={t('common.count')} fill="#C8102E" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

@@ -1,8 +1,9 @@
 import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Globe, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/api';
+import { AlertBox, BrandMark, Button, Input } from '../components/ui';
 
 export function LoginPage() {
   const { t, i18n } = useTranslation();
@@ -10,6 +11,7 @@ export function LoginPage() {
 
   const [username, setUsername] = useState('asha1');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,114 +24,142 @@ export function LoginPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-
     if (!consentChecked) {
       setError(t('consentRequired'));
       return;
     }
-
     setLoading(true);
     try {
-      await api.login(username, password);
+      await api.login(username.trim(), password);
       navigate('/', { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in');
+      setError(err instanceof Error ? err.message : 'Could not sign in. Please check your username and password.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50">
-      <div className="flex justify-end p-4">
-        <div className="flex items-center gap-1 rounded-md border border-gray-200 bg-white p-1">
-          <Globe className="ml-1.5 h-4 w-4 text-gray-500" />
-          {(['en', 'mr', 'hi'] as const).map((lang) => (
-            <button
-              key={lang}
-              type="button"
-              onClick={() => changeLanguage(lang)}
-              className={`rounded px-2.5 py-1 text-sm font-medium ${
-                i18n.language === lang ? 'bg-primary text-white' : 'text-gray-700 hover:bg-gray-100'
-              }`}
-            >
-              {lang === 'en' ? 'EN' : lang === 'mr' ? 'मराठी' : 'हिंदी'}
-            </button>
-          ))}
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-white">
+      {/* Left Brand Panel */}
+      <div className="hidden lg:flex flex-col justify-between bg-surface border-r border-border p-12">
+        <div className="flex items-center gap-3">
+          <BrandMark size={40} />
+          <span className="font-heading text-2xl font-bold text-ink">{t('appName')}</span>
         </div>
+
+        <div className="max-w-md space-y-4">
+          <p className="inline-flex items-center rounded-full bg-brand-tint px-3.5 py-1 text-sm font-semibold text-brand">
+            ASHA Worker Portal
+          </p>
+          <h1 className="font-heading text-[36px] font-bold leading-[1.2] text-ink">
+            {t('loginTitle')}
+          </h1>
+          <p className="text-base text-ink-secondary leading-relaxed">
+            {t('loginSubtitle')} Record visits offline, catch warning signs early, and keep every patient connected to care.
+          </p>
+        </div>
+
+        <p className="text-sm text-ink-secondary">{t('footerDisclaimer')}</p>
       </div>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-8">
-        <div className="w-full max-w-md clinical-card p-6 sm:p-8 shadow-sm">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="flex h-11 w-11 items-center justify-center rounded-md bg-primary text-white font-bold text-xl">
-              S
+      {/* Right Form Panel */}
+      <div className="flex flex-col min-h-screen">
+        <div className="flex items-center justify-between p-4 sm:p-6">
+          <div className="flex lg:hidden items-center gap-2.5">
+            <BrandMark size={32} />
+            <span className="font-heading text-lg font-bold text-ink">{t('appName')}</span>
+          </div>
+          <div className="ml-auto flex items-center rounded-control border border-border bg-surface p-0.5" role="group" aria-label="Language">
+            {(['en', 'mr', 'hi'] as const).map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => changeLanguage(lang)}
+                className={`ss-transition min-h-[34px] rounded-[6px] px-2.5 text-sm font-medium ${
+                  i18n.language === lang ? 'bg-brand text-white' : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                {lang === 'en' ? 'EN' : lang === 'mr' ? 'मराठी' : 'हिंदी'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <main className="flex-1 flex items-center justify-center px-4 sm:px-8 py-6">
+          <div className="w-full max-w-md space-y-6">
+            <div className="space-y-1.5">
+              <h2 className="ss-heading-accent font-heading text-[28px] font-bold text-ink">
+                {t('signIn')}
+              </h2>
+              <p className="text-sm text-ink-secondary pt-1">{t('portalSubtitle')}</p>
             </div>
-            <div>
-              <h1 className="text-xl font-semibold text-gray-900">{t('loginTitle')}</h1>
-              <p className="text-sm text-gray-600">{t('loginSubtitle')}</p>
+
+            {error && <AlertBox variant="danger">{error}</AlertBox>}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="username" className="block text-sm font-semibold text-ink mb-1.5">
+                  {t('username')}
+                </label>
+                <Input
+                  id="username"
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="password" className="block text-sm font-semibold text-ink mb-1.5">
+                  {t('password')}
+                </label>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                    className="pr-12"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-control text-ink-secondary hover:text-ink"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <label className="flex items-start gap-3 rounded-card border border-border bg-surface p-3.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={consentChecked}
+                  onChange={(e) => setConsentChecked(e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-border accent-brand shrink-0"
+                />
+                <span className="text-sm text-ink-secondary leading-snug">{t('consentGateLabel')}</span>
+              </label>
+
+              <Button type="submit" disabled={loading} className="w-full" size="lg">
+                <ShieldCheck className="h-5 w-5" />
+                {loading ? t('signingIn') : t('signIn')}
+              </Button>
+            </form>
+
+            <div className="rounded-card border border-border bg-surface p-4 text-sm text-ink-secondary">
+              <p className="font-semibold text-ink mb-1">Demo account (hackathon)</p>
+              <p>Username: <span className="font-mono font-semibold text-ink">asha1</span> (password set via <code className="text-xs">DEMO_ASHA_PASSWORD</code>)</p>
             </div>
           </div>
-
-          {error && (
-            <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800" role="alert">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="username" className="block text-sm font-medium text-gray-800 mb-1">
-                {t('username')}
-              </label>
-              <input
-                id="username"
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full rounded-md border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                autoComplete="username"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-800 mb-1">
-                {t('password')}
-              </label>
-              <input
-                id="password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-md border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                autoComplete="current-password"
-              />
-            </div>
-
-            <label className="flex items-start gap-2.5 rounded-md border border-gray-200 bg-gray-50 p-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={consentChecked}
-                onChange={(e) => setConsentChecked(e.target.checked)}
-                className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-              />
-              <span className="text-sm text-gray-700 leading-snug">{t('consentGateLabel')}</span>
-            </label>
-
-            <button type="submit" disabled={loading} className="btn-primary w-full">
-              <ShieldCheck className="h-5 w-5" />
-              {loading ? t('signingIn') : t('signIn')}
-            </button>
-          </form>
-        </div>
-      </main>
-
-      <footer className="border-t border-gray-200 bg-white px-4 py-4 text-center text-sm text-gray-600">
-        <p className="font-medium text-gray-800">{t('footerDisclaimer')}</p>
-        <p className="mt-1 text-gray-500">{t('weightsDisclaimer')}</p>
-      </footer>
+        </main>
+      </div>
     </div>
   );
 }

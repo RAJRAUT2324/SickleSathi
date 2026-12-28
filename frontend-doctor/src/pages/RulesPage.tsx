@@ -198,7 +198,7 @@ export function RulesPage() {
 
       {/* Live Risk-Level Impact Preview when editing */}
       {editMode && impactPreview && (
-        <Card className="border-blue-200 bg-primary-soft/50">
+        <Card className="border-brand/25 bg-brand-tint/40">
           <CardHeader className="pb-3">
             <CardTitle className="text-base text-primary">
               {t('rules.impactPreviewTitle')}
