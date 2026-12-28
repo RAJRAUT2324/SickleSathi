@@ -12,7 +12,7 @@ export default defineConfig({
         name: 'SickleSathi ASHA Portal',
         short_name: 'SickleSathi',
         description: 'Care continuity and decision-support system for sickle cell disease (synthetic demo)',
-        theme_color: '#1D4ED8',
+        theme_color: '#C8102E',
         background_color: '#FFFFFF',
         display: 'standalone',
         start_url: '/',
