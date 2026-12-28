@@ -23,7 +23,7 @@ sicklesathi:
   rules:
     path: ${RULES_PATH:../docs/rules.json}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:4173,http://localhost:3000}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:4173,http://localhost:3000}
   seed:
     enabled: ${SEED_ON_STARTUP:false}
     asha-password: ${DEMO_ASHA_PASSWORD:}

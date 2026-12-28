@@ -25,7 +25,7 @@ import {
   updateMockRules,
 } from '@/mocks/mockEngine';
 
-export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'true').toLowerCase() === 'true';
+export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'false').toLowerCase() === 'true';
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api').replace(/\/$/, '');
 
 const TOKEN_STORAGE_KEY = 'sicklesathi_doctor_token';

@@ -1,45 +1,49 @@
 package com.sicklesathi.doctor.service;
 
+import com.sicklesathi.common.model.*;
+import com.sicklesathi.common.repository.*;
+import com.sicklesathi.common.service.RiskRuleEngine;
+import com.sicklesathi.common.service.RulesLoader;
 import com.sicklesathi.doctor.dto.DoctorDtos.*;
-import com.sicklesathi.doctor.stub.CommonModelStubs.*;
-import com.sicklesathi.doctor.stub.CommonRepositoryStubs.*;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /**
- * Core service for SickleSathi Doctor portal endpoints.
- * Enforces genetic consent gating, red-flag overrides, and audit logging on rules updates.
- *
- * TODO: Wire to com.sicklesathi.common repositories once merged into main.
+ * Core service for SickleSathi Doctor portal endpoints wired directly to the shared
+ * com.sicklesathi.common repositories, RiskRuleEngine, and RulesLoader.
  */
 @Service
 public class DoctorPortalService {
 
-    private final PatientReadRepo patientRepo;
-    private final HouseholdReadRepo householdRepo;
-    private final EventReadRepo eventRepo;
-    private final RiskSnapshotReadRepo riskRepo;
-    private final TaskReadRepo taskRepo;
-    private final ReferralReadRepo referralRepo;
-    private final ConsentReadRepo consentRepo;
-    private final RulesStoreRepo rulesRepo;
-    private final AuditLogStoreRepo auditLogRepo;
+    private final PatientRepository patientRepo;
+    private final HouseholdRepository householdRepo;
+    private final PatientEventRepository eventRepo;
+    private final RiskSnapshotRepository riskRepo;
+    private final TaskRepository taskRepo;
+    private final ReferralRepository referralRepo;
+    private final ConsentRepository consentRepo;
+    private final RulesConfigRepository rulesRepo;
+    private final AuditLogRepository auditLogRepo;
+    private final RulesLoader rulesLoader;
+    private final RiskRuleEngine riskRuleEngine;
     private final DoctorAggregationService aggregationService;
 
     public DoctorPortalService(
-        PatientReadRepo patientRepo,
-        HouseholdReadRepo householdRepo,
-        EventReadRepo eventRepo,
-        RiskSnapshotReadRepo riskRepo,
-        TaskReadRepo taskRepo,
-        ReferralReadRepo referralRepo,
-        ConsentReadRepo consentRepo,
-        RulesStoreRepo rulesRepo,
-        AuditLogStoreRepo auditLogRepo,
+        PatientRepository patientRepo,
+        HouseholdRepository householdRepo,
+        PatientEventRepository eventRepo,
+        RiskSnapshotRepository riskRepo,
+        TaskRepository taskRepo,
+        ReferralRepository referralRepo,
+        ConsentRepository consentRepo,
+        RulesConfigRepository rulesRepo,
+        AuditLogRepository auditLogRepo,
+        RulesLoader rulesLoader,
+        RiskRuleEngine riskRuleEngine,
         DoctorAggregationService aggregationService
     ) {
         this.patientRepo = patientRepo;
@@ -51,21 +55,23 @@ public class DoctorPortalService {
         this.consentRepo = consentRepo;
         this.rulesRepo = rulesRepo;
         this.auditLogRepo = auditLogRepo;
+        this.rulesLoader = rulesLoader;
+        this.riskRuleEngine = riskRuleEngine;
         this.aggregationService = aggregationService;
     }
 
     public DoctorOverviewResponse getOverview(String district, String phc, String village) {
-        List<PatientDoc> allPatients = patientRepo.findAll();
-        List<PatientDoc> filtered = filterPatients(allPatients, district, phc, village);
-        Set<String> allowedIds = filtered.stream().map(PatientDoc::id).collect(Collectors.toSet());
+        List<Patient> allPatients = patientRepo.findAll();
+        List<Patient> filtered = filterPatients(allPatients, district, phc, village);
+        Set<String> allowedIds = filtered.stream().map(Patient::getId).collect(Collectors.toSet());
 
-        Map<String, RiskSnapshotDoc> riskMap = latestRiskMap();
+        Map<String, RiskSnapshot> riskMap = latestRiskMap(allowedIds);
         Map<String, Boolean> consentMap = geneticConsentMap();
-        List<TaskDoc> allTasks = taskRepo.findAll();
-        List<ReferralDoc> allReferrals = referralRepo.findAll();
+        List<TaskItem> allTasks = taskRepo.findAll();
+        List<Referral> allReferrals = referralRepo.findAll();
 
         List<DoctorPatientRowDto> rows = filtered.stream()
-            .map(p -> toPatientRow(p, riskMap.get(p.id()), consentMap.getOrDefault(p.id(), false), allTasks, allReferrals))
+            .map(p -> toPatientRow(p, riskMap.get(p.getId()), consentMap.getOrDefault(p.getId(), false), allTasks, allReferrals))
             .sorted(Comparator
                 .comparingInt((DoctorPatientRowDto r) -> DoctorAnalyticsCalculator.riskRank(r.riskLevel()))
                 .thenComparingInt(DoctorPatientRowDto::score)
@@ -75,15 +81,15 @@ public class DoctorPortalService {
         long highRiskCount = rows.stream().filter(r -> "HIGH".equals(r.riskLevel())).count();
         long redFlagCount = rows.stream().filter(r -> "RED_FLAG".equals(r.riskLevel())).count();
         long overdueFollowUps = allTasks.stream()
-            .filter(t -> allowedIds.contains(t.patientId()))
-            .filter(t -> "OPEN".equals(t.status()) || "ESCALATED".equals(t.status()))
+            .filter(t -> allowedIds.contains(t.getPatientId()))
+            .filter(t -> t.getStatus() == TaskItem.Status.OPEN || t.getStatus() == TaskItem.Status.ESCALATED)
             .count();
         long incompleteReferrals = allReferrals.stream()
-            .filter(r -> allowedIds.contains(r.patientId()))
-            .filter(r -> !"DISCHARGED".equals(r.status()))
+            .filter(r -> allowedIds.contains(r.getPatientId()))
+            .filter(r -> r.getStatus() != Referral.Status.DISCHARGED)
             .count();
 
-        int rulesVersion = rulesRepo.findLatest().map(RulesDoc::version).orElse(0);
+        int rulesVersion = DoctorAnalyticsCalculator.parseRulesVersion(rulesLoader.getActiveRules().getVersion());
 
         return new DoctorOverviewResponse(
             new OverviewSummaryDto(rows.size(), highRiskCount, redFlagCount, overdueFollowUps, incompleteReferrals),
@@ -94,24 +100,24 @@ public class DoctorPortalService {
     }
 
     public DoctorAnalyticsResponse getAnalytics(String district, String phc, String village) {
-        List<PatientDoc> filtered = filterPatients(patientRepo.findAll(), district, phc, village);
-        Set<String> allowedIds = filtered.stream().map(PatientDoc::id).collect(Collectors.toSet());
+        List<Patient> filtered = filterPatients(patientRepo.findAll(), district, phc, village);
+        Set<String> allowedIds = filtered.stream().map(Patient::getId).collect(Collectors.toSet());
         Instant now = Instant.now();
 
-        List<VillageRiskBucketDto> riskByVillage = aggregationService.aggregateRiskByVillage(allowedIds);
+        List<VillageRiskBucketDto> riskByVillage = aggregationService.aggregateRiskByVillage(filtered);
         ReferralStatsDto referralStats = aggregationService.aggregateReferralStats(allowedIds);
         List<MissedDoseReasonStatDto> missedDoseReasons = aggregationService.aggregateMissedDoseReasons(allowedIds);
         List<WeeklyOverduePointDto> overdueByWeek =
             DoctorAnalyticsCalculator.computeOverdueByWeek(taskRepo.findAll(), allowedIds, now);
 
-        Map<String, RiskSnapshotDoc> riskMap = latestRiskMap();
+        Map<String, RiskSnapshot> riskMap = latestRiskMap(allowedIds);
         Map<String, Boolean> consentMap = geneticConsentMap();
-        List<TaskDoc> allTasks = taskRepo.findAll();
-        List<ReferralDoc> allReferrals = referralRepo.findAll();
+        List<TaskItem> allTasks = taskRepo.findAll();
+        List<Referral> allReferrals = referralRepo.findAll();
 
         List<DoctorPatientRowDto> pregnantPatients = filtered.stream()
-            .filter(PatientDoc::isPregnant)
-            .map(p -> toPatientRow(p, riskMap.get(p.id()), consentMap.getOrDefault(p.id(), false), allTasks, allReferrals))
+            .filter(Patient::isPregnant)
+            .map(p -> toPatientRow(p, riskMap.get(p.getId()), consentMap.getOrDefault(p.getId(), false), allTasks, allReferrals))
             .sorted(Comparator.comparingInt((DoctorPatientRowDto r) -> DoctorAnalyticsCalculator.riskRank(r.riskLevel())).reversed())
             .toList();
 
@@ -131,37 +137,16 @@ public class DoctorPortalService {
         String phc,
         String village
     ) {
-        List<PatientDoc> filtered = filterPatients(patientRepo.findAll(), district, phc, village);
-        Map<String, PatientDoc> patientMap = filtered.stream()
-            .collect(Collectors.toMap(PatientDoc::id, Function.identity()));
-        Map<String, RiskSnapshotDoc> riskMap = latestRiskMap();
+        List<Patient> filtered = filterPatients(patientRepo.findAll(), district, phc, village);
+        Map<String, Patient> patientMap = filtered.stream()
+            .collect(Collectors.toMap(Patient::getId, Function.identity(), (a, b) -> a));
+        Map<String, RiskSnapshot> riskMap = latestRiskMap(patientMap.keySet());
 
         return referralRepo.findAll().stream()
-            .filter(r -> patientMap.containsKey(r.patientId()))
-            .filter(r -> status == null || status.isBlank() || status.equalsIgnoreCase(r.status()))
-            .filter(r -> escalated == null || !escalated || r.escalated())
-            .map(r -> {
-                PatientDoc p = patientMap.get(r.patientId());
-                RiskSnapshotDoc risk = riskMap.get(r.patientId());
-                return new ReferralViewDto(
-                    r.id(),
-                    r.patientId(),
-                    p.name(),
-                    p.syntheticId(),
-                    p.village(),
-                    p.phc(),
-                    p.district(),
-                    r.reason(),
-                    r.status(),
-                    r.referredAt(),
-                    r.reachedAt(),
-                    r.admittedAt(),
-                    r.dischargedAt(),
-                    r.escalated(),
-                    null, // TODO: populate PHC contact phone from PHC directory collection when added to common
-                    risk != null ? risk.level() : "LOW"
-                );
-            })
+            .filter(r -> patientMap.containsKey(r.getPatientId()))
+            .filter(r -> status == null || status.isBlank() || (r.getStatus() != null && status.equalsIgnoreCase(r.getStatus().name())))
+            .filter(r -> escalated == null || !escalated || r.isEscalated())
+            .map(r -> toReferralView(r, patientMap.get(r.getPatientId()), riskMap.get(r.getPatientId())))
             .sorted(Comparator
                 .comparing(ReferralViewDto::escalated).reversed()
                 .thenComparing(ReferralViewDto::referredAt, Comparator.nullsLast(Comparator.reverseOrder())))
@@ -178,22 +163,26 @@ public class DoctorPortalService {
         int page,
         int size
     ) {
-        List<PatientDoc> filtered = filterPatients(patientRepo.findAll(), district, phc, village);
-        Map<String, RiskSnapshotDoc> riskMap = latestRiskMap();
+        List<Patient> filtered = filterPatients(patientRepo.findAll(), district, phc, village);
+        Set<String> allowedIds = filtered.stream().map(Patient::getId).collect(Collectors.toSet());
+        Map<String, RiskSnapshot> riskMap = latestRiskMap(allowedIds);
         Map<String, Boolean> consentMap = geneticConsentMap();
-        List<TaskDoc> allTasks = taskRepo.findAll();
-        List<ReferralDoc> allReferrals = referralRepo.findAll();
+        List<TaskItem> allTasks = taskRepo.findAll();
+        List<Referral> allReferrals = referralRepo.findAll();
 
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
 
         List<DoctorPatientRowDto> matched = filtered.stream()
             .filter(p -> isPregnant == null || p.isPregnant() == isPregnant)
-            .filter(p -> q.isEmpty()
-                || p.name().toLowerCase(Locale.ROOT).contains(q)
-                || p.syntheticId().toLowerCase(Locale.ROOT).contains(q)
-                || p.village().toLowerCase(Locale.ROOT).contains(q)
-                || p.phc().toLowerCase(Locale.ROOT).contains(q))
-            .map(p -> toPatientRow(p, riskMap.get(p.id()), consentMap.getOrDefault(p.id(), false), allTasks, allReferrals))
+            .filter(p -> {
+                if (q.isEmpty()) return true;
+                String phcName = DoctorAnalyticsCalculator.resolvePhcForVillage(p.getVillage(), p.getDistrict());
+                return containsIgnoreCase(p.getName(), q)
+                    || containsIgnoreCase(p.getSyntheticId(), q)
+                    || containsIgnoreCase(p.getVillage(), q)
+                    || containsIgnoreCase(phcName, q);
+            })
+            .map(p -> toPatientRow(p, riskMap.get(p.getId()), consentMap.getOrDefault(p.getId(), false), allTasks, allReferrals))
             .filter(r -> riskLevel == null || riskLevel.isBlank() || riskLevel.equalsIgnoreCase(r.riskLevel()))
             .sorted(Comparator
                 .comparingInt((DoctorPatientRowDto r) -> DoctorAnalyticsCalculator.riskRank(r.riskLevel()))
@@ -211,86 +200,106 @@ public class DoctorPortalService {
     }
 
     public PatientHandoverResponse getPatientHandover(String patientId) {
-        PatientDoc p = patientRepo.findByIdOrSyntheticId(patientId)
+        Patient p = patientRepo.findById(patientId)
+            .or(() -> patientRepo.findBySyntheticId(patientId))
             .orElseThrow(() -> new NoSuchElementException("Patient not found: " + patientId));
 
-        boolean consentGranted = consentRepo
-            .findByPatientIdAndPurpose(p.id(), DoctorAnalyticsCalculator.CONSENT_PURPOSE_GENETIC)
-            .map(ConsentDoc::granted)
+        boolean consentGranted = consentRepo.findByPatientIdOrderByGrantedAtDesc(p.getId()).stream()
+            .filter(c -> DoctorAnalyticsCalculator.isGeneticConsentPurpose(c.getPurpose()))
+            .findFirst()
+            .map(Consent::isGranted)
             .orElse(false);
 
         Instant now = Instant.now();
-        Instant ninetyDaysAgo = now.minus(90, ChronoUnit.DAYS);
+        LocalDate ninetyDaysAgo = LocalDate.now().minusDays(90);
 
-        List<EventDoc> timeline = eventRepo.findByPatientIdSince(p.id(), ninetyDaysAgo).stream()
-            .sorted(Comparator.comparing(EventDoc::eventDate).reversed())
+        List<HandoverEventDto> timeline = eventRepo
+            .findByPatientIdAndEventDateGreaterThanEqualOrderByEventDateDesc(p.getId(), ninetyDaysAgo)
+            .stream()
+            .map(this::toHandoverEvent)
             .toList();
 
-        List<EventDoc> missedEvents = timeline.stream()
-            .filter(e -> "missed_dose".equals(e.type()))
+        List<HandoverEventDto> missedEvents = timeline.stream()
+            .filter(e -> PatientEvent.TYPE_MISSED_DOSE.equalsIgnoreCase(e.type()))
             .toList();
         long forgot = missedEvents.stream().filter(e -> "forgot".equalsIgnoreCase(e.missedDoseReason())).count();
         long stockout = missedEvents.stream().filter(e -> "stockout".equalsIgnoreCase(e.missedDoseReason())).count();
 
-        RiskSnapshotDoc risk = riskRepo.findLatestByPatientId(p.id())
-            .orElse(new RiskSnapshotDoc("rs-default", p.id(), 0, "LOW", List.of(), 0, null, now));
+        RiskSnapshot latestRisk = riskRepo.findTopByPatientIdOrderByComputedAtDesc(p.getId()).orElse(null);
+        HandoverRiskSnapshotDto riskDto = toHandoverRisk(p.getId(), latestRisk, now);
 
-        List<TaskDoc> pendingTasks = taskRepo.findByPatientIdAndStatusNot(p.id(), "DONE");
-        List<ReferralViewDto> refHistory = referralRepo.findByPatientId(p.id()).stream()
-            .map(r -> new ReferralViewDto(
-                r.id(), r.patientId(), p.name(), p.syntheticId(), p.village(), p.phc(), p.district(),
-                r.reason(), r.status(), r.referredAt(), r.reachedAt(), r.admittedAt(), r.dischargedAt(),
-                r.escalated(), null, risk.level()))
-            .sorted(Comparator.comparing(ReferralViewDto::referredAt, Comparator.nullsLast(Comparator.reverseOrder())))
+        List<HandoverTaskDto> pendingTasks = taskRepo.findByPatientIdOrderByDueDateAsc(p.getId()).stream()
+            .filter(t -> t.getStatus() != TaskItem.Status.DONE)
+            .map(t -> new HandoverTaskDto(
+                t.getId(),
+                t.getPatientId(),
+                t.getType(),
+                DoctorAnalyticsCalculator.toInstantStartOfDay(t.getDueDate()),
+                t.getStatus() != null ? t.getStatus().name() : "OPEN",
+                t.getAssignedTo()
+            ))
             .toList();
 
-        HouseholdDoc hh = householdRepo.findById(p.householdId())
-            .orElse(new HouseholdDoc(p.householdId(), p.village(), List.of(p.name()), List.of()));
+        List<ReferralViewDto> refHistory = referralRepo.findByPatientIdOrderByReferredAtDesc(p.getId()).stream()
+            .map(r -> toReferralView(r, p, latestRisk))
+            .toList();
 
-        int screened = hh.members() != null ? hh.members().size() : 0;
-        int unscreened = hh.unscreenedMembers() != null ? hh.unscreenedMembers().size() : 0;
+        Household hh = p.getHouseholdId() != null ? householdRepo.findById(p.getHouseholdId()).orElse(null) : null;
+        List<String> memberLabels = hh == null ? List.of(p.getName()) : hh.getMembers().stream()
+            .map(m -> m.getName() + " (" + m.getRelation() + ", " + m.getAge() + "y)")
+            .toList();
+        List<String> unscreenedLabels = hh == null ? List.of() : hh.getUnscreenedMembers().stream()
+            .map(m -> m.getName() + " (" + m.getRelation() + ", " + m.getAge() + "y)")
+            .toList();
+
+        int screenedCount = Math.max(0, memberLabels.size() - unscreenedLabels.size());
 
         HandoverPatientDto patientDto = new HandoverPatientDto(
-            p.id(),
-            p.syntheticId(),
-            p.name(),
-            p.age(),
-            p.sex(),
-            p.village(),
-            p.phc(),
-            p.district(),
-            // Non-negotiable genetic consent gate
-            DoctorAnalyticsCalculator.gateGenotype(p.genotype(), consentGranted),
+            p.getId(),
+            p.getSyntheticId(),
+            p.getName(),
+            p.getAge(),
+            p.getSex(),
+            p.getVillage(),
+            DoctorAnalyticsCalculator.resolvePhcForVillage(p.getVillage(), p.getDistrict()),
+            p.getDistrict(),
+            DoctorAnalyticsCalculator.gateGenotype(p.getGenotype(), consentGranted),
             consentGranted,
-            p.onHydroxyurea(),
+            p.isOnHydroxyurea(),
             p.isPregnant(),
-            p.trimester(),
-            p.lastVisitDate(),
-            p.abhaId(),
-            p.provisionalId()
+            p.getTrimester(),
+            DoctorAnalyticsCalculator.toInstantStartOfDay(p.getLastVisitDate()),
+            p.getAbhaId(),
+            p.getProvisionalId()
         );
 
-        int rulesVersion = rulesRepo.findLatest().map(RulesDoc::version).orElse(risk.rulesVersion());
+        int rulesVersion = DoctorAnalyticsCalculator.parseRulesVersion(rulesLoader.getActiveRules().getVersion());
 
         return new PatientHandoverResponse(
             patientDto,
-            risk,
-            DoctorAnalyticsCalculator.resolveRedFlagMessage(risk),
+            riskDto,
+            DoctorAnalyticsCalculator.resolveRedFlagMessage(latestRisk),
             timeline,
             new HandoverMissedDosesDto(missedEvents.size(), forgot, stockout, missedEvents),
             pendingTasks,
             refHistory,
-            new HandoverHouseholdDto(hh.id(), screened + unscreened, screened, unscreened, hh.members(), hh.unscreenedMembers()),
+            new HandoverHouseholdDto(
+                hh != null ? hh.getId() : (p.getHouseholdId() != null ? p.getHouseholdId() : ""),
+                memberLabels.size(),
+                screenedCount,
+                unscreenedLabels.size(),
+                memberLabels,
+                unscreenedLabels
+            ),
             now,
             rulesVersion
         );
     }
 
     public RulesResponse getRules() {
-        RulesDoc rules = rulesRepo.findLatest()
-            .orElseThrow(() -> new NoSuchElementException("No rules configuration found."));
-        List<AuditLogDoc> history = auditLogRepo.findByEntityPrefixOrderByAtDesc("rules:");
-        return new RulesResponse(rules, history);
+        RulesConfig rules = rulesLoader.getActiveRules();
+        List<AuditLogViewDto> history = loadRulesAuditHistory();
+        return new RulesResponse(toRulesView(rules), history);
     }
 
     public RulesResponse updateRules(UpdateRulesRequest request, String actorUserId) {
@@ -298,67 +307,116 @@ public class DoctorPortalService {
             throw new IllegalArgumentException("Rule weights cannot be empty.");
         }
         Instant now = Instant.now();
-        RulesDoc current = rulesRepo.findLatest().orElse(null);
-        RulesDoc next = DoctorAnalyticsCalculator.buildNextRulesVersion(current, request, actorUserId, now);
-        RulesDoc saved = rulesRepo.save(next);
+        RulesConfig current = rulesLoader.getActiveRules();
+        RulesConfig next = DoctorAnalyticsCalculator.applyRulesUpdate(current, request, actorUserId, now);
+        RulesConfig saved = rulesRepo.save(next);
         auditLogRepo.save(DoctorAnalyticsCalculator.buildRulesAuditLog(saved, actorUserId, request.changeNote(), now));
-        return new RulesResponse(saved, auditLogRepo.findByEntityPrefixOrderByAtDesc("rules:"));
+
+        // Recompute all patient risk snapshots so ASHA priority list immediately reflects updated weights
+        LocalDate today = LocalDate.now();
+        for (Patient patient : patientRepo.findAll()) {
+            List<PatientEvent> events = eventRepo.findByPatientIdOrderByEventDateDescEnteredAtDesc(patient.getId());
+            RiskSnapshot recomputed = riskRuleEngine.evaluate(patient, events, saved, today);
+            // Preserve previous ML second opinion without letting it affect score/level
+            riskRepo.findTopByPatientIdOrderByComputedAtDesc(patient.getId())
+                .map(RiskSnapshot::getMlSecondOpinion)
+                .ifPresent(recomputed::setMlSecondOpinion);
+            riskRepo.save(recomputed);
+        }
+
+        return new RulesResponse(toRulesView(saved), loadRulesAuditHistory());
     }
 
-    private List<PatientDoc> filterPatients(List<PatientDoc> patients, String district, String phc, String village) {
-        return patients.stream()
-            .filter(p -> district == null || district.isBlank() || district.equals(p.district()))
-            .filter(p -> phc == null || phc.isBlank() || phc.equals(p.phc()))
-            .filter(p -> village == null || village.isBlank() || village.equals(p.village()))
+    private List<AuditLogViewDto> loadRulesAuditHistory() {
+        return auditLogRepo.findTop100ByOrderByAtDesc().stream()
+            .filter(a -> a.getEntity() != null && a.getEntity().startsWith("rules:"))
+            .map(a -> new AuditLogViewDto(a.getId(), a.getUserId(), a.getAction(), a.getEntity(), a.getDetails(), a.getAt()))
             .toList();
     }
 
-    private Map<String, RiskSnapshotDoc> latestRiskMap() {
-        return riskRepo.findLatestForAllPatients().stream()
-            .collect(Collectors.toMap(RiskSnapshotDoc::patientId, Function.identity(), (a, b) -> a));
+    private RulesViewDto toRulesView(RulesConfig r) {
+        int ver = DoctorAnalyticsCalculator.parseRulesVersion(r.getVersion());
+        RuleThresholdsDto th = r.getThresholds() == null
+            ? new RuleThresholdsDto(3, 6, 7)
+            : new RuleThresholdsDto(r.getThresholds().getLowMax(), r.getThresholds().getModerateMax(), r.getThresholds().getHighMin());
+        List<RuleWeightDto> weights = r.getWeights().stream()
+            .map(w -> new RuleWeightDto(w.getId(), w.getLabel(), w.getCategory(), w.getField() + " " + w.getOperator(), w.getPoints()))
+            .toList();
+        List<RedFlagDto> redFlags = r.getRedFlags().stream()
+            .map(rf -> new RedFlagDto(rf.getId(), rf.getLabel(), DoctorAnalyticsCalculator.RED_FLAG_FIXED_MESSAGE))
+            .toList();
+        return new RulesViewDto(
+            r.getId() != null ? r.getId() : "rules-v" + ver,
+            ver,
+            th,
+            weights,
+            redFlags,
+            r.getUpdatedBy() != null ? r.getUpdatedBy() : "system",
+            r.getUpdatedAt() != null ? r.getUpdatedAt() : Instant.now()
+        );
+    }
+
+    private List<Patient> filterPatients(List<Patient> patients, String district, String phc, String village) {
+        return patients.stream()
+            .filter(p -> district == null || district.isBlank() || district.equalsIgnoreCase(p.getDistrict()))
+            .filter(p -> phc == null || phc.isBlank() || phc.equalsIgnoreCase(DoctorAnalyticsCalculator.resolvePhcForVillage(p.getVillage(), p.getDistrict())))
+            .filter(p -> village == null || village.isBlank() || village.equalsIgnoreCase(p.getVillage()))
+            .toList();
+    }
+
+    private Map<String, RiskSnapshot> latestRiskMap(Set<String> patientIds) {
+        Map<String, RiskSnapshot> map = new HashMap<>();
+        for (String pid : patientIds) {
+            riskRepo.findTopByPatientIdOrderByComputedAtDesc(pid).ifPresent(r -> map.put(pid, r));
+        }
+        return map;
     }
 
     private Map<String, Boolean> geneticConsentMap() {
-        return consentRepo.findAll().stream()
-            .filter(c -> DoctorAnalyticsCalculator.CONSENT_PURPOSE_GENETIC.equals(c.purpose()))
-            .collect(Collectors.toMap(ConsentDoc::patientId, ConsentDoc::granted, (a, b) -> b));
+        Map<String, Boolean> map = new HashMap<>();
+        for (Consent c : consentRepo.findAll()) {
+            if (DoctorAnalyticsCalculator.isGeneticConsentPurpose(c.getPurpose())) {
+                map.put(c.getPatientId(), c.isGranted());
+            }
+        }
+        return map;
     }
 
     private DoctorPatientRowDto toPatientRow(
-        PatientDoc p,
-        RiskSnapshotDoc risk,
+        Patient p,
+        RiskSnapshot risk,
         boolean consentGranted,
-        List<TaskDoc> allTasks,
-        List<ReferralDoc> allReferrals
+        List<TaskItem> allTasks,
+        List<Referral> allReferrals
     ) {
-        String level = risk != null ? risk.level() : "LOW";
-        int score = risk != null ? risk.score() : 0;
-        List<String> fired = risk != null && risk.firedRules() != null ? risk.firedRules() : List.of();
+        String level = (risk != null && risk.getLevel() != null) ? risk.getLevel().name() : "LOW";
+        int score = risk != null ? risk.getScore() : 0;
+        List<String> fired = extractFiredRuleLabels(risk);
         long overdueCount = allTasks.stream()
-            .filter(t -> p.id().equals(t.patientId()))
-            .filter(t -> "OPEN".equals(t.status()) || "ESCALATED".equals(t.status()))
+            .filter(t -> p.getId().equals(t.getPatientId()))
+            .filter(t -> t.getStatus() == TaskItem.Status.OPEN || t.getStatus() == TaskItem.Status.ESCALATED)
             .count();
         String activeRef = allReferrals.stream()
-            .filter(r -> p.id().equals(r.patientId()) && !"DISCHARGED".equals(r.status()))
-            .map(ReferralDoc::status)
+            .filter(r -> p.getId().equals(r.getPatientId()) && r.getStatus() != Referral.Status.DISCHARGED)
+            .map(r -> r.getStatus().name())
             .findFirst()
             .orElse(null);
 
         return new DoctorPatientRowDto(
-            p.id(),
-            p.syntheticId(),
-            p.name(),
-            p.age(),
-            p.sex(),
-            p.village(),
-            p.phc(),
-            p.district(),
-            DoctorAnalyticsCalculator.gateGenotype(p.genotype(), consentGranted),
+            p.getId(),
+            p.getSyntheticId(),
+            p.getName(),
+            p.getAge(),
+            p.getSex(),
+            p.getVillage(),
+            DoctorAnalyticsCalculator.resolvePhcForVillage(p.getVillage(), p.getDistrict()),
+            p.getDistrict(),
+            DoctorAnalyticsCalculator.gateGenotype(p.getGenotype(), consentGranted),
             consentGranted,
-            p.onHydroxyurea(),
+            p.isOnHydroxyurea(),
             p.isPregnant(),
-            p.trimester(),
-            p.lastVisitDate(),
+            p.getTrimester(),
+            DoctorAnalyticsCalculator.toInstantStartOfDay(p.getLastVisitDate()),
             score,
             level,
             fired,
@@ -368,18 +426,91 @@ public class DoctorPortalService {
         );
     }
 
-    private FilterOptionsDto buildFilterOptions(List<PatientDoc> patients) {
-        List<String> districts = patients.stream().map(PatientDoc::district).distinct().sorted().toList();
+    private ReferralViewDto toReferralView(Referral r, Patient p, RiskSnapshot risk) {
+        return new ReferralViewDto(
+            r.getId(),
+            r.getPatientId(),
+            p.getName(),
+            p.getSyntheticId(),
+            p.getVillage(),
+            DoctorAnalyticsCalculator.resolvePhcForVillage(p.getVillage(), p.getDistrict()),
+            p.getDistrict(),
+            r.getReason(),
+            r.getStatus() != null ? r.getStatus().name() : "REFERRED",
+            r.getReferredAt(),
+            r.getReachedAt(),
+            null,
+            null,
+            r.isEscalated(),
+            p.getPhcPhone(),
+            (risk != null && risk.getLevel() != null) ? risk.getLevel().name() : "LOW"
+        );
+    }
+
+    private HandoverEventDto toHandoverEvent(PatientEvent e) {
+        return new HandoverEventDto(
+            e.getId(),
+            e.getPatientId(),
+            e.getType(),
+            DoctorAnalyticsCalculator.toInstantStartOfDay(e.getEventDate()),
+            e.getEnteredAt(),
+            e.getSeverity(),
+            e.getMissedDoseReason(),
+            e.getNotes(),
+            e.getRecordedBy(),
+            e.isSyncedFromOffline()
+        );
+    }
+
+    private HandoverRiskSnapshotDto toHandoverRisk(String patientId, RiskSnapshot risk, Instant now) {
+        if (risk == null) {
+            return new HandoverRiskSnapshotDto("rs-default", patientId, 0, "LOW", List.of(), 1, null, now);
+        }
+        String mlSummary = risk.getMlSecondOpinion() == null
+            ? null
+            : Math.round(risk.getMlSecondOpinion().getProbability() * 100) + "% (" + risk.getMlSecondOpinion().getLabel() + ")";
+        return new HandoverRiskSnapshotDto(
+            risk.getId(),
+            risk.getPatientId(),
+            risk.getScore(),
+            risk.getLevel() != null ? risk.getLevel().name() : "LOW",
+            extractFiredRuleLabels(risk),
+            DoctorAnalyticsCalculator.parseRulesVersion(risk.getRulesVersion()),
+            mlSummary,
+            risk.getComputedAt()
+        );
+    }
+
+    private List<String> extractFiredRuleLabels(RiskSnapshot risk) {
+        if (risk == null) return List.of();
+        if (risk.getLevel() == RiskSnapshot.Level.RED_FLAG && risk.getRedFlagReasons() != null && !risk.getRedFlagReasons().isEmpty()) {
+            return risk.getRedFlagReasons();
+        }
+        if (risk.getFiredRules() == null) return List.of();
+        return risk.getFiredRules().stream().map(RiskSnapshot.FiredRule::getLabel).toList();
+    }
+
+    private FilterOptionsDto buildFilterOptions(List<Patient> patients) {
+        List<String> districts = patients.stream()
+            .map(Patient::getDistrict)
+            .filter(Objects::nonNull)
+            .distinct()
+            .sorted()
+            .toList();
         List<PhcOptionDto> phcs = patients.stream()
-            .map(p -> new PhcOptionDto(p.phc(), p.district()))
+            .map(p -> new PhcOptionDto(DoctorAnalyticsCalculator.resolvePhcForVillage(p.getVillage(), p.getDistrict()), p.getDistrict()))
             .distinct()
             .sorted(Comparator.comparing(PhcOptionDto::name))
             .toList();
         List<VillageOptionDto> villages = patients.stream()
-            .map(p -> new VillageOptionDto(p.village(), p.phc(), p.district()))
+            .map(p -> new VillageOptionDto(p.getVillage(), DoctorAnalyticsCalculator.resolvePhcForVillage(p.getVillage(), p.getDistrict()), p.getDistrict()))
             .distinct()
             .sorted(Comparator.comparing(VillageOptionDto::name))
             .toList();
         return new FilterOptionsDto(districts, phcs, villages);
+    }
+
+    private boolean containsIgnoreCase(String value, String lowerQuery) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(lowerQuery);
     }
 }

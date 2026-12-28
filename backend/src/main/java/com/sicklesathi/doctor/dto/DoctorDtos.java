@@ -1,6 +1,5 @@
 package com.sicklesathi.doctor.dto;
 
-import com.sicklesathi.doctor.stub.CommonModelStubs.*;
 import java.time.Instant;
 import java.util.List;
 
@@ -149,11 +148,44 @@ public final class DoctorDtos {
         String provisionalId
     ) {}
 
+    public record HandoverEventDto(
+        String id,
+        String patientId,
+        String type,
+        Instant eventDate,
+        Instant enteredAt,
+        Integer severity,
+        String missedDoseReason,
+        String notes,
+        String recordedBy,
+        boolean syncedFromOffline
+    ) {}
+
+    public record HandoverRiskSnapshotDto(
+        String id,
+        String patientId,
+        int score,
+        String level,
+        List<String> firedRules,
+        int rulesVersion,
+        String mlSecondOpinion,
+        Instant computedAt
+    ) {}
+
+    public record HandoverTaskDto(
+        String id,
+        String patientId,
+        String type,
+        Instant dueDate,
+        String status,
+        String assignedTo
+    ) {}
+
     public record HandoverMissedDosesDto(
         long total,
         long forgot,
         long stockout,
-        List<EventDoc> events
+        List<HandoverEventDto> events
     ) {}
 
     public record HandoverHouseholdDto(
@@ -167,23 +199,62 @@ public final class DoctorDtos {
 
     public record PatientHandoverResponse(
         HandoverPatientDto patient,
-        RiskSnapshotDoc risk,
+        HandoverRiskSnapshotDto risk,
         String redFlagMessage,
-        List<EventDoc> timeline90Days,
+        List<HandoverEventDto> timeline90Days,
         HandoverMissedDosesDto missedDoses,
-        List<TaskDoc> pendingTasks,
+        List<HandoverTaskDto> pendingTasks,
         List<ReferralViewDto> referralHistory,
         HandoverHouseholdDto household,
         Instant generatedAt,
         int rulesVersion
     ) {}
 
-    public record RulesResponse(RulesDoc rules, List<AuditLogDoc> history) {}
+    public record RuleWeightDto(
+        String key,
+        String label,
+        String category,
+        String condition,
+        int points
+    ) {}
+
+    public record RedFlagDto(
+        String key,
+        String label,
+        String message
+    ) {}
+
+    public record RuleThresholdsDto(
+        int lowMax,
+        int moderateMax,
+        int highMin
+    ) {}
+
+    public record RulesViewDto(
+        String id,
+        int version,
+        RuleThresholdsDto thresholds,
+        List<RuleWeightDto> weights,
+        List<RedFlagDto> redFlags,
+        String updatedBy,
+        Instant updatedAt
+    ) {}
+
+    public record AuditLogViewDto(
+        String id,
+        String userId,
+        String action,
+        String entity,
+        String summary,
+        Instant at
+    ) {}
+
+    public record RulesResponse(RulesViewDto rules, List<AuditLogViewDto> history) {}
 
     public record UpdateRulesRequest(
-        List<RuleWeightDoc> weights,
-        List<RedFlagDoc> redFlags,
-        RuleThresholdsDoc thresholds,
+        List<RuleWeightDto> weights,
+        List<RedFlagDto> redFlags,
+        RuleThresholdsDto thresholds,
         String changeNote
     ) {}
 }

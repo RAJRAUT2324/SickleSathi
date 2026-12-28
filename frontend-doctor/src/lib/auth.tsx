@@ -31,14 +31,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(() => getAuthToken());
 
   const login = async (payload: LoginRequest) => {
-    const res = await api.login(payload);
-    if (res.user.role !== 'DOCTOR') {
+    const res = await api.login(payload) as unknown as {
+      token: string;
+      user?: User;
+      userId?: string;
+      username?: string;
+      name?: string;
+      role?: User['role'];
+      village?: string;
+      phc?: string;
+      district?: string;
+      language?: User['language'];
+    };
+    const resolvedUser: User = res.user ?? {
+      id: res.userId ?? '',
+      username: res.username ?? payload.username,
+      name: res.name ?? payload.username,
+      role: res.role ?? 'ASHA',
+      village: res.village,
+      phc: res.phc,
+      district: res.district ?? '',
+      language: res.language ?? 'en',
+    };
+    if (resolvedUser.role !== 'DOCTOR') {
       throw { error: 'FORBIDDEN_ROLE', message: 'DOCTOR role required' };
     }
     setAuthToken(res.token);
-    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(res.user));
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(resolvedUser));
     setToken(res.token);
-    setUser(res.user);
+    setUser(resolvedUser);
   };
 
   const logout = () => {
