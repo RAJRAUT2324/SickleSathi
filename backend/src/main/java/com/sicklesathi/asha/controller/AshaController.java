@@ -11,6 +11,7 @@ import com.sicklesathi.common.service.AuditService;
 import com.sicklesathi.common.service.CounselingService;
 import com.sicklesathi.common.service.RagClientService;
 import com.sicklesathi.common.service.RulesLoader;
+import com.sicklesathi.common.service.WeatherService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -42,6 +43,8 @@ public class AshaController {
     private final RulesLoader rulesLoader;
     private final AuditService auditService;
     private final RagClientService ragClientService;
+    private final AgentMessageRepository agentMessageRepository;
+    private final WeatherService weatherService;
     private final boolean allowBroaderScope;
 
     public AshaController(
@@ -59,6 +62,8 @@ public class AshaController {
             RulesLoader rulesLoader,
             AuditService auditService,
             RagClientService ragClientService,
+            AgentMessageRepository agentMessageRepository,
+            WeatherService weatherService,
             @Value("${sicklesathi.asha.allow-broader-scope:true}") boolean allowBroaderScope
     ) {
         this.patientRepository = patientRepository;
@@ -75,6 +80,8 @@ public class AshaController {
         this.rulesLoader = rulesLoader;
         this.auditService = auditService;
         this.ragClientService = ragClientService;
+        this.agentMessageRepository = agentMessageRepository;
+        this.weatherService = weatherService;
         this.allowBroaderScope = allowBroaderScope;
     }
 
@@ -542,7 +549,16 @@ public class AshaController {
                     return empty;
                 });
 
-        RiskSnapshot.RagExplanation explanation = ragClientService.getOrComputeExplanation(p, latest, rules, lang);
+        WeatherService.WeatherContextDto weather = weatherService.getWeatherContext(p.getDistrict(), p.getVillage());
+        RiskSnapshot.RagExplanation explanation = ragClientService.getOrComputeExplanation(p, latest, rules, lang, weather);
+        String comparisonStatus = ragClientService.computeMlComparisonStatus(latest);
+
+        // Last cached ML snapshot timestamp in MongoDB (if any snapshot ever stored mlSecondOpinion)
+        Instant lastMlComputedAt = riskSnapshotRepository.findByPatientIdOrderByComputedAtDesc(id).stream()
+                .filter(s -> s.getMlSecondOpinion() != null && s.getComputedAt() != null)
+                .map(RiskSnapshot::getComputedAt)
+                .findFirst()
+                .orElse(null);
 
         return new AshaDtos.RiskAssessmentResponse(
                 p.getId(),
@@ -555,7 +571,71 @@ public class AshaController {
                 rules.getDisclaimer(),
                 rules.getThresholds(),
                 latest.getMlSecondOpinion(),
-                explanation
+                explanation,
+                comparisonStatus,
+                lastMlComputedAt,
+                weather
+        );
+    }
+
+    @GetMapping("/weather")
+    @PreAuthorize("hasAnyRole('ASHA','ADMIN','DOCTOR')")
+    public WeatherService.WeatherContextDto getWeather(
+            @RequestParam(required = false) String district,
+            @RequestParam(required = false) String village,
+            @AuthenticationPrincipal AuthenticatedUser actor
+    ) {
+        String d = (district != null && !district.isBlank()) ? district : (actor != null ? actor.district() : "Wardha");
+        String v = (village != null && !village.isBlank()) ? village : (actor != null ? actor.village() : d);
+        return weatherService.getWeatherContext(d, v);
+    }
+
+    @PostMapping("/patients/{id}/agent/ask")
+    @PreAuthorize("hasAnyRole('ASHA','ADMIN','DOCTOR')")
+    public AshaDtos.AgentMessageDto askPatientAgent(
+            @PathVariable String id,
+            @Valid @RequestBody AshaDtos.AgentAskRequest req,
+            @AuthenticationPrincipal AuthenticatedUser actor
+    ) {
+        Patient p = patientRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PATIENT_NOT_FOUND", "Patient not found"));
+        List<PatientEvent> recentEvents = eventRepository.findByPatientIdOrderByEventDateDescEnteredAtDesc(id);
+        List<TaskItem> tasks = taskRepository.findByPatientIdOrderByDueDateAsc(id);
+        RiskSnapshot latest = riskSnapshotRepository.findTopByPatientIdOrderByComputedAtDesc(id).orElse(null);
+        WeatherService.WeatherContextDto weather = weatherService.getWeatherContext(p.getDistrict(), p.getVillage());
+
+        String askedBy = actor != null ? actor.username() : "asha";
+        String lang = req.lang() != null ? req.lang() : "en";
+        AgentMessage saved = ragClientService.askPatientAgent(p, recentEvents, tasks, latest, req.question(), lang, askedBy, weather);
+        if (actor != null) {
+            auditService.log(actor.userId(), "AGENT_ASK", "agent_messages", saved.getId(), "patientId=" + id + ", lang=" + lang);
+        }
+        return toAgentDto(saved);
+    }
+
+    @GetMapping("/patients/{id}/agent/messages")
+    @PreAuthorize("hasAnyRole('ASHA','ADMIN','DOCTOR')")
+    public List<AshaDtos.AgentMessageDto> getAgentMessages(@PathVariable String id) {
+        patientRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PATIENT_NOT_FOUND", "Patient not found"));
+        return agentMessageRepository.findTop30ByPatientIdOrderByCreatedAtDesc(id).stream()
+                .map(this::toAgentDto)
+                .toList();
+    }
+
+    private AshaDtos.AgentMessageDto toAgentDto(AgentMessage m) {
+        return new AshaDtos.AgentMessageDto(
+                m.getId(),
+                m.getPatientId(),
+                m.getAskedBy(),
+                m.getQuestion(),
+                m.getAnswer(),
+                m.getCitations() != null ? m.getCitations() : List.of(),
+                m.getLanguage(),
+                m.getSourceMode(),
+                m.getDisclaimer(),
+                m.isNoGuidelineMatch(),
+                m.getCreatedAt()
         );
     }
 

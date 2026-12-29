@@ -10,7 +10,7 @@ import numpy as np
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from rag.engine import explain_deidentified
+from rag.engine import answer_agent_question, explain_deidentified
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("sicklesathi-ml")
@@ -352,9 +352,28 @@ class RagExplainRequest(BaseModel):
     red_flag_reasons: Optional[List[str]] = Field(default_factory=list)
     fired_rules: Optional[List[Dict[str, Any]]] = Field(default_factory=list)
     ml_output: Optional[Dict[str, Any]] = None
+    weather_flags: Optional[Dict[str, Any]] = None
+    ruleEngine: Optional[Dict[str, Any]] = None
+    mlSecondOpinion: Optional[Dict[str, Any]] = None
+    weatherContext: Optional[Dict[str, Any]] = None
+    patientContext: Optional[Dict[str, Any]] = None
+    lang: Optional[str] = None
     language: Optional[str] = "en"
 
 
 @app.post("/rag/explain")
 def rag_explain(req: RagExplainRequest) -> Dict[str, Any]:
     return explain_deidentified(req.model_dump())
+
+
+class AgentAskRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    question: str = Field(..., min_length=1, max_length=1000)
+    language: Optional[str] = "en"
+    patient_context: Optional[Dict[str, Any]] = Field(default_factory=dict)
+
+
+@app.post("/agent/ask")
+def agent_ask(req: AgentAskRequest) -> Dict[str, Any]:
+    return answer_agent_question(req.model_dump())

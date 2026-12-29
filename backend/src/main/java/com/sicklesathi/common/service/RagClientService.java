@@ -1,8 +1,12 @@
 package com.sicklesathi.common.service;
 
+import com.sicklesathi.common.model.AgentMessage;
 import com.sicklesathi.common.model.Patient;
+import com.sicklesathi.common.model.PatientEvent;
 import com.sicklesathi.common.model.RiskSnapshot;
 import com.sicklesathi.common.model.RulesConfig;
+import com.sicklesathi.common.model.TaskItem;
+import com.sicklesathi.common.repository.AgentMessageRepository;
 import com.sicklesathi.common.repository.RiskSnapshotRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,11 +25,13 @@ public class RagClientService {
 
     private final RestClient restClient;
     private final RiskSnapshotRepository riskSnapshotRepository;
+    private final AgentMessageRepository agentMessageRepository;
 
     public RagClientService(
             @Value("${sicklesathi.ml.base-url:http://localhost:8000}") String baseUrl,
             @Value("${sicklesathi.ml.rag-timeout-ms:6000}") int timeoutMs,
-            RiskSnapshotRepository riskSnapshotRepository
+            RiskSnapshotRepository riskSnapshotRepository,
+            AgentMessageRepository agentMessageRepository
     ) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(timeoutMs);
@@ -35,6 +41,7 @@ public class RagClientService {
                 .requestFactory(factory)
                 .build();
         this.riskSnapshotRepository = riskSnapshotRepository;
+        this.agentMessageRepository = agentMessageRepository;
     }
 
     /**
@@ -48,16 +55,43 @@ public class RagClientService {
             RulesConfig rules,
             String language
     ) {
+        return getOrComputeExplanation(patient, snapshot, rules, language, null);
+    }
+
+    public RiskSnapshot.RagExplanation getOrComputeExplanation(
+            Patient patient,
+            RiskSnapshot snapshot,
+            RulesConfig rules,
+            String language,
+            WeatherService.WeatherContextDto weather
+    ) {
         String lang = normalizeLang(language);
+        // Recompute when explanation is missing, language changed, or new combinedReasoning field is absent
         if (snapshot.getExplanation() != null
                 && lang.equalsIgnoreCase(snapshot.getExplanation().getLanguage())
-                && snapshot.getExplanation().getHeadline() != null) {
+                && snapshot.getExplanation().getHeadline() != null
+                && snapshot.getExplanation().getCombinedReasoning() != null) {
             return snapshot.getExplanation();
         }
 
-        RiskSnapshot.RagExplanation exp = callRagService(patient, snapshot, rules, lang);
+        // Check most recent cached ML opinion in MongoDB if current snapshot lacks one
+        RiskSnapshot.MlSecondOpinion liveOrCachedMl = snapshot.getMlSecondOpinion();
+        boolean mlIsCached = false;
+        Instant lastMlCachedAt = liveOrCachedMl != null ? snapshot.getComputedAt() : null;
+        if (liveOrCachedMl == null && patient.getId() != null) {
+            Optional<RiskSnapshot> cachedSnap = riskSnapshotRepository.findByPatientIdOrderByComputedAtDesc(patient.getId()).stream()
+                    .filter(s -> s.getMlSecondOpinion() != null)
+                    .findFirst();
+            if (cachedSnap.isPresent()) {
+                liveOrCachedMl = cachedSnap.get().getMlSecondOpinion();
+                lastMlCachedAt = cachedSnap.get().getComputedAt();
+                mlIsCached = true;
+            }
+        }
+
+        RiskSnapshot.RagExplanation exp = callRagService(patient, snapshot, rules, lang, weather, liveOrCachedMl, mlIsCached, lastMlCachedAt);
         if (exp == null) {
-            exp = buildTemplateFallback(snapshot, rules, lang);
+            exp = buildTemplateFallback(snapshot, rules, lang, liveOrCachedMl, mlIsCached, weather);
         }
         snapshot.setExplanation(exp);
         if (snapshot.getId() != null) {
@@ -70,20 +104,18 @@ public class RagClientService {
             Patient patient,
             RiskSnapshot snapshot,
             RulesConfig rules,
-            String lang
+            String lang,
+            WeatherService.WeatherContextDto weather,
+            RiskSnapshot.MlSecondOpinion mlOpinion,
+            boolean mlIsCached,
+            Instant lastMlCachedAt
     ) {
         try {
-            // Strictly de-identified payload: NO name, NO IDs, NO village/district
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("age_band", ageBand(patient.getAge()));
-            payload.put("sex", patient.getSex());
-            payload.put("genotype", patient.getGenotype() != null ? patient.getGenotype() : "unknown");
-            payload.put("is_pregnant", patient.isPregnant());
-            payload.put("on_hydroxyurea", patient.isOnHydroxyurea());
-            payload.put("score", snapshot.getScore());
-            payload.put("level", snapshot.getLevel() != null ? snapshot.getLevel().name() : "LOW");
-            payload.put("red_flag_reasons", snapshot.getRedFlagReasons() != null ? snapshot.getRedFlagReasons() : List.of());
-
+            boolean isRedFlag = snapshot.getLevel() == RiskSnapshot.Level.RED_FLAG;
+            // Strictly de-identified structured payload: NO name, NO IDs, NO phone, NO village/district/address
+            Map<String, Object> ruleEngine = new LinkedHashMap<>();
+            ruleEngine.put("level", snapshot.getLevel() != null ? snapshot.getLevel().name() : "LOW");
+            ruleEngine.put("points", snapshot.getScore());
             List<Map<String, Object>> firedRulesPayload = new ArrayList<>();
             if (snapshot.getFiredRules() != null) {
                 for (RiskSnapshot.FiredRule r : snapshot.getFiredRules()) {
@@ -95,16 +127,64 @@ public class RagClientService {
                     firedRulesPayload.add(rm);
                 }
             }
-            payload.put("fired_rules", firedRulesPayload);
+            ruleEngine.put("firedRules", firedRulesPayload);
+            ruleEngine.put("redFlags", snapshot.getRedFlagReasons() != null ? snapshot.getRedFlagReasons() : List.of());
+            ruleEngine.put("bypassedScoring", isRedFlag);
 
-            if (snapshot.getMlSecondOpinion() != null) {
-                Map<String, Object> ml = new LinkedHashMap<>();
-                ml.put("probability", snapshot.getMlSecondOpinion().getProbability());
-                ml.put("label", snapshot.getMlSecondOpinion().getLabel());
-                payload.put("ml_output", ml);
+            Map<String, Object> mlPayload = new LinkedHashMap<>();
+            mlPayload.put("available", mlOpinion != null);
+            mlPayload.put("probability", mlOpinion != null ? mlOpinion.getProbability() : null);
+            mlPayload.put("label", mlOpinion != null ? mlOpinion.getLabel() : null);
+            mlPayload.put("topFactors", mlOpinion != null && mlOpinion.getTopFeatures() != null
+                    ? mlOpinion.getTopFeatures().stream().limit(3).map(f -> f.getFeature() + " (" + f.getDirection() + ")").toList()
+                    : List.of());
+            mlPayload.put("modelVersion", "1.0.0-synthetic");
+            mlPayload.put("lastCachedAt", lastMlCachedAt != null ? lastMlCachedAt.toString() : null);
+            mlPayload.put("cached", mlIsCached);
+
+            Map<String, Object> weatherPayload = new LinkedHashMap<>();
+            if (weather != null && weather.available()) {
+                weatherPayload.put("temperatureC", weather.temperatureC());
+                weatherPayload.put("humidityPct", weather.humidityPct());
+                weatherPayload.put("windKmh", weather.windSpeedKmh());
+                weatherPayload.put("cachedAt", weather.fetchedAt() != null ? weather.fetchedAt().toString() : null);
+                weatherPayload.put("flags", weather.flags() != null ? weather.flags() : List.of());
+                weatherPayload.put("modifierNote", weather.modifierPoints() > 0
+                        ? "+" + weather.modifierPoints() + " illustrative weather modifier. Clinical review required."
+                        : "Within normal range. Illustrative weather modifier. Clinical review required.");
             } else {
-                payload.put("ml_output", null);
+                weatherPayload.put("modifierNote", "Weather offline or unavailable; rule-based result unchanged.");
             }
+
+            long overdueVaccines = patient.getVaccinations() != null
+                    ? patient.getVaccinations().stream().filter(v -> "OVERDUE".equalsIgnoreCase(v.getStatus())).count()
+                    : 0;
+            Map<String, Object> patientContext = new LinkedHashMap<>();
+            patientContext.put("ageBand", ageBand(patient.getAge()));
+            patientContext.put("sex", patient.getSex());
+            patientContext.put("genotype", patient.getGenotype() != null ? patient.getGenotype() : "unknown");
+            patientContext.put("priorCrises12m", patient.getPriorCrises12m());
+            patientContext.put("hydroxyureaStatus", patient.isOnHydroxyurea() ? "on_hydroxyurea" : "not_on_hydroxyurea");
+            patientContext.put("overdueVaccines", overdueVaccines);
+            patientContext.put("recentEventSummary", snapshot.getSummaryReason() != null ? snapshot.getSummaryReason() : "");
+
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("age_band", ageBand(patient.getAge()));
+            payload.put("sex", patient.getSex());
+            payload.put("genotype", patient.getGenotype() != null ? patient.getGenotype() : "unknown");
+            payload.put("is_pregnant", patient.isPregnant());
+            payload.put("on_hydroxyurea", patient.isOnHydroxyurea());
+            payload.put("score", snapshot.getScore());
+            payload.put("level", snapshot.getLevel() != null ? snapshot.getLevel().name() : "LOW");
+            payload.put("red_flag_reasons", snapshot.getRedFlagReasons() != null ? snapshot.getRedFlagReasons() : List.of());
+            payload.put("fired_rules", firedRulesPayload);
+            payload.put("ml_output", mlOpinion != null ? Map.of("probability", mlOpinion.getProbability(), "label", mlOpinion.getLabel()) : null);
+            payload.put("weather_flags", weatherPayload);
+            payload.put("ruleEngine", ruleEngine);
+            payload.put("mlSecondOpinion", mlPayload);
+            payload.put("weatherContext", weatherPayload);
+            payload.put("patientContext", patientContext);
+            payload.put("lang", lang);
             payload.put("language", lang);
 
             @SuppressWarnings("unchecked")
@@ -121,6 +201,12 @@ public class RagClientService {
 
             RiskSnapshot.RagExplanation exp = new RiskSnapshot.RagExplanation();
             exp.setHeadline(String.valueOf(res.get("headline")));
+            exp.setCombinedReasoning(res.get("combined_reasoning") != null
+                    ? String.valueOf(res.get("combined_reasoning"))
+                    : buildFallbackCombinedReasoning(snapshot, mlOpinion, mlIsCached, weather, lang));
+            exp.setMlStatusPill(res.get("ml_status_pill") != null
+                    ? String.valueOf(res.get("ml_status_pill"))
+                    : computeMlStatusPill(mlOpinion, mlIsCached));
             exp.setWhyItMatters(res.get("why_it_matters") != null ? String.valueOf(res.get("why_it_matters")) : "");
 
             List<RiskSnapshot.Citation> citations = new ArrayList<>();
@@ -163,6 +249,17 @@ public class RagClientService {
     }
 
     public RiskSnapshot.RagExplanation buildTemplateFallback(RiskSnapshot snapshot, RulesConfig rules, String language) {
+        return buildTemplateFallback(snapshot, rules, language, snapshot.getMlSecondOpinion(), false, null);
+    }
+
+    public RiskSnapshot.RagExplanation buildTemplateFallback(
+            RiskSnapshot snapshot,
+            RulesConfig rules,
+            String language,
+            RiskSnapshot.MlSecondOpinion mlOpinion,
+            boolean mlIsCached,
+            WeatherService.WeatherContextDto weather
+    ) {
         String lang = normalizeLang(language);
         RiskSnapshot.Level level = snapshot.getLevel() != null ? snapshot.getLevel() : RiskSnapshot.Level.LOW;
         List<RiskSnapshot.FiredRule> fired = snapshot.getFiredRules() != null ? snapshot.getFiredRules() : List.of();
@@ -211,6 +308,8 @@ public class RagClientService {
             });
         }
 
+        exp.setCombinedReasoning(buildFallbackCombinedReasoning(snapshot, mlOpinion, mlIsCached, weather, lang));
+        exp.setMlStatusPill(computeMlStatusPill(mlOpinion, mlIsCached));
         exp.setCitations(List.of());
         exp.setPlainSteps(buildPlainSteps(level, lang));
         exp.setComparison(buildComparisonText(snapshot, lang));
@@ -223,32 +322,235 @@ public class RagClientService {
         return exp;
     }
 
-    public String buildComparisonText(RiskSnapshot snapshot, String lang) {
+    private String computeMlStatusPill(RiskSnapshot.MlSecondOpinion ml, boolean cached) {
+        if (ml == null) return "ML offline - using rule + cached context";
+        return cached ? "ML cached" : "ML live";
+    }
+
+    private String buildFallbackCombinedReasoning(
+            RiskSnapshot snapshot,
+            RiskSnapshot.MlSecondOpinion ml,
+            boolean mlCached,
+            WeatherService.WeatherContextDto weather,
+            String lang
+    ) {
+        boolean isRf = snapshot.getLevel() == RiskSnapshot.Level.RED_FLAG;
+        String rulePart = isRf
+                ? "Rule engine triggered Red Flag (Refer Immediately) and bypassed point scoring."
+                : "Rule engine scored " + snapshot.getScore() + " points (" + snapshot.getLevel() + ").";
+        String mlPart = ml != null
+                ? " The experimental ML model (" + (mlCached ? "cached" : "live") + ") estimated "
+                + Math.round(ml.getProbability() * 100) + "% (" + ml.getLabel().replace("_", " ") + ")."
+                : " The experimental ML check is currently offline; guidance relies on deterministic rules and cached context.";
+        String wxPart = (weather != null && weather.available())
+                ? " Current local weather is " + String.format(Locale.ROOT, "%.1f°C", weather.temperatureC() != null ? weather.temperatureC() : 0.0)
+                + ", " + (weather.humidityPct() != null ? Math.round(weather.humidityPct()) + "% humidity" : "")
+                + " (illustrative context only)."
+                : "";
+        if ("mr".equals(lang)) {
+            return (isRf ? "नियम इंजिनने रेड फ्लॅग (तात्काळ संदर्भ) लागू केला आहे." : "नियम इंजिन गुण: " + snapshot.getScore() + " (" + snapshot.getLevel() + ").")
+                    + (ml != null ? " प्रायोगिक ML अंदाज: " + Math.round(ml.getProbability() * 100) + "%." : " प्रायोगिक ML सध्या ऑफलाइन आहे; निर्णय नियमांवर आधारित आहे.")
+                    + wxPart;
+        }
+        if ("hi".equals(lang)) {
+            return (isRf ? "नियम इंजन ने रेड फ्लैग (तुरंत रेफर) लागू किया है।" : "नियम इंजन अंक: " + snapshot.getScore() + " (" + snapshot.getLevel() + ")।")
+                    + (ml != null ? " प्रायोगिक ML अनुमान: " + Math.round(ml.getProbability() * 100) + "%।" : " प्रायोगिक ML अभी ऑफ़लाइन है; निर्णय नियमों पर आधारित है।")
+                    + wxPart;
+        }
+        return rulePart + mlPart + wxPart;
+    }
+
+    public String computeMlComparisonStatus(RiskSnapshot snapshot) {
+        if (snapshot.getLevel() == RiskSnapshot.Level.RED_FLAG) {
+            return "RED_FLAG_OVERRIDE";
+        }
         RiskSnapshot.MlSecondOpinion ml = snapshot.getMlSecondOpinion();
         if (ml == null) {
-            return switch (lang) {
+            return "ML_UNAVAILABLE";
+        }
+        String ruleLvl = snapshot.getLevel() != null ? snapshot.getLevel().name() : "LOW";
+        String mlLvl = ml.getLabel() != null ? ml.getLabel().toUpperCase(Locale.ROOT) : "";
+        boolean bothHigh = "HIGH".equals(ruleLvl) && (mlLvl.contains("HIGH") || ml.getProbability() >= 0.65);
+        boolean bothLow = "LOW".equals(ruleLvl) && (mlLvl.contains("LOW") || ml.getProbability() < 0.35);
+        boolean bothMod = "MODERATE".equals(ruleLvl) && (mlLvl.contains("MOD") || (ml.getProbability() >= 0.35 && ml.getProbability() < 0.65));
+        return (bothHigh || bothLow || bothMod) ? "AGREE" : "DISAGREE";
+    }
+
+    public String buildComparisonText(RiskSnapshot snapshot, String lang) {
+        String status = computeMlComparisonStatus(snapshot);
+        return switch (status) {
+            case "RED_FLAG_OVERRIDE" -> switch (lang) {
+                case "mr" -> "धोक्याच्या लक्षणाचा नियम प्राधान्य: नियम इंजिनने तात्काळ संदर्भ ठरवला आहे. ML आणि गुणमोजणी वगळली आहे.";
+                case "hi" -> "चेतावनी संकेत नियम प्राथमिकता: नियम इंजन ने तुरंत रेफरल तय किया है। ML और अंक गिनती छोड़ी गई है।";
+                default -> "Red-flag override: the deterministic rule engine triggered immediate referral and bypassed scoring and ML.";
+            };
+            case "ML_UNAVAILABLE" -> switch (lang) {
                 case "mr" -> "प्रायोगिक मॉडेल उपलब्ध नाही. नियम-आधारित जोखीम स्तर अपरिवर्तित आहे.";
                 case "hi" -> "प्रायोगिक मॉडल उपलब्ध नहीं है। नियम-आधारित जोखिम स्तर अपरिवर्तित है।";
                 default -> "Model unavailable. Rule-based result is unchanged.";
             };
-        }
-        String ruleLvl = snapshot.getLevel() != null ? snapshot.getLevel().name() : "LOW";
-        String mlLvl = ml.getLabel() != null ? ml.getLabel().toUpperCase(Locale.ROOT) : "";
-        boolean bothHigh = ("RED_FLAG".equals(ruleLvl) || "HIGH".equals(ruleLvl)) && (mlLvl.contains("HIGH") || ml.getProbability() >= 0.6);
-        boolean bothLow = "LOW".equals(ruleLvl) && (mlLvl.contains("LOW") || ml.getProbability() < 0.35);
-        boolean agree = bothHigh || bothLow || ("MODERATE".equals(ruleLvl) && mlLvl.contains("MOD"));
-        if (agree) {
-            return switch (lang) {
-                case "mr" -> "नियम आणि प्रायोगिक मॉडेल दोघांचेही मत समान आहे. अंतिम स्तर नेहमी नियम इंजिन ठरवते.";
-                case "hi" -> "नियम और प्रायोगिक मॉडल दोनों सहमत हैं। अंतिम स्तर हमेशा नियम इंजन से आता है।";
-                default -> "Both the rule engine and the experimental model agree. The final level always comes from the rule engine.";
+            case "AGREE" -> switch (lang) {
+                case "mr" -> "सहमत: नियम आणि प्रायोगिक मॉडेल दोघांचेही मत समान आहे. अंतिम स्तर नेहमी नियम इंजिन ठरवते.";
+                case "hi" -> "सहमत: नियम और प्रायोगिक मॉडल दोनों सहमत हैं। अंतिम स्तर हमेशा नियम इंजन तय करता है।";
+                default -> "Agree: both the rule engine and the experimental model align. Final risk level, red flags, and tasks always come from the rule engine.";
             };
-        }
-        return switch (lang) {
-            case "mr" -> "प्रायोगिक मॉडेल वेगळा स्तर सुचवते; डॉक्टरांनी पुनरावलोकन करावे. अंतिम स्तर नेहमी नियम इंजिन ठरवते.";
-            case "hi" -> "प्रायोगिक मॉडल अलग स्तर सुझाता है; डॉक्टर को समीक्षा करनी चाहिए। अंतिम स्तर हमेशा नियम इंजन से आता है।";
-            default -> "The experimental model suggests a different level; a doctor should review. The final level always comes from the rule engine.";
+            default -> switch (lang) {
+                case "mr" -> "असहमत: प्रायोगिक मॉडेल वेगळा स्तर सुचवते; डॉक्टरांनी पुनरावलोकन करावे. अंतिम स्तर नेहमी नियम इंजिन ठरवते.";
+                case "hi" -> "असहमत: प्रायोगिक मॉडल अलग स्तर सुझाता है; डॉक्टर को समीक्षा करनी चाहिए। अंतिम स्तर हमेशा नियम इंजन तय करता है।";
+                default -> "Disagree: the experimental model suggests a different band; a doctor should review. Final risk level, red flags, and tasks always come from the rule engine.";
+            };
         };
+    }
+
+    /**
+     * Patient-grounded ASHA Q&A agent backed by MongoDB `agent_messages`.
+     * Strips ALL direct identifiers (no name, ABHA, provisionalId, syntheticId, phone, village/district)
+     * before sending context to the LLM service.
+     */
+    public AgentMessage askPatientAgent(
+            Patient patient,
+            List<PatientEvent> recentEvents,
+            List<TaskItem> openTasks,
+            RiskSnapshot latestRisk,
+            String question,
+            String language,
+            String askedBy
+    ) {
+        return askPatientAgent(patient, recentEvents, openTasks, latestRisk, question, language, askedBy, null);
+    }
+
+    public AgentMessage askPatientAgent(
+            Patient patient,
+            List<PatientEvent> recentEvents,
+            List<TaskItem> openTasks,
+            RiskSnapshot latestRisk,
+            String question,
+            String language,
+            String askedBy,
+            WeatherService.WeatherContextDto weather
+    ) {
+        String lang = normalizeLang(language);
+
+        Map<String, Object> deidContext = new LinkedHashMap<>();
+        deidContext.put("age_band", ageBand(patient.getAge()));
+        deidContext.put("sex", patient.getSex());
+        deidContext.put("genotype", patient.getGenotype() != null ? patient.getGenotype() : "unknown");
+        deidContext.put("on_hydroxyurea", patient.isOnHydroxyurea());
+        deidContext.put("is_pregnant", patient.isPregnant());
+        deidContext.put("trimester", patient.getTrimester());
+        deidContext.put("prior_crises_12m", patient.getPriorCrises12m());
+        deidContext.put("last_visit_date", patient.getLastVisitDate() != null ? patient.getLastVisitDate().toString() : null);
+        deidContext.put("last_cbc_date", patient.getLastCbcDate() != null ? patient.getLastCbcDate().toString() : null);
+
+        if (latestRisk != null) {
+            deidContext.put("risk_level", latestRisk.getLevel() != null ? latestRisk.getLevel().name() : "LOW");
+            deidContext.put("risk_score", latestRisk.getScore());
+            deidContext.put("red_flag_reasons", latestRisk.getRedFlagReasons() != null ? latestRisk.getRedFlagReasons() : List.of());
+            deidContext.put("fired_rules", latestRisk.getFiredRules() != null
+                    ? latestRisk.getFiredRules().stream().map(r -> r.getLabel() + " (" + r.getDetail() + ", +" + r.getPoints() + ")").toList()
+                    : List.of());
+        }
+
+        List<Map<String, Object>> eventSummaries = new ArrayList<>();
+        if (recentEvents != null) {
+            recentEvents.stream().limit(8).forEach(ev -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("type", ev.getType());
+                m.put("date", ev.getEventDate() != null ? ev.getEventDate().toString() : null);
+                m.put("severity", ev.getSeverity());
+                if (ev.getFeverDays() != null) m.put("fever_days", ev.getFeverDays());
+                if (ev.getMissedDoseReason() != null) m.put("missed_dose_reason", ev.getMissedDoseReason());
+                if (ev.getNotes() != null && !ev.getNotes().isBlank()) {
+                    // Strip any accidental phone/digit sequences >= 6 chars from notes before LLM
+                    m.put("note", ev.getNotes().replaceAll("\\b\\d{6,}\\b", "[redacted]"));
+                }
+                eventSummaries.add(m);
+            });
+        }
+        deidContext.put("recent_events", eventSummaries);
+
+        List<String> taskSummaries = new ArrayList<>();
+        if (openTasks != null) {
+            openTasks.stream()
+                    .filter(t -> t.getStatus() == TaskItem.Status.OPEN || t.getStatus() == TaskItem.Status.ESCALATED)
+                    .limit(6)
+                    .forEach(t -> taskSummaries.add(t.getTitle() + " (due " + t.getDueDate() + ", " + t.getPriority() + ")"));
+        }
+        deidContext.put("open_tasks", taskSummaries);
+        if (weather != null && weather.available()) {
+            // De-identified weather flags only (NO district/village strings)
+            deidContext.put("weather_flags", Map.of(
+                    "flags", weather.flags() != null ? weather.flags() : List.of(),
+                    "modifier_points", weather.modifierPoints()
+            ));
+        }
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("question", question.trim());
+        payload.put("language", lang);
+        payload.put("patient_context", deidContext);
+
+        AgentMessage msg = new AgentMessage();
+        msg.setPatientId(patient.getId());
+        msg.setAskedBy(askedBy);
+        msg.setQuestion(question.trim());
+        msg.setLanguage(lang);
+        msg.setCreatedAt(Instant.now());
+        msg.setDisclaimer("Decision support only. Not a diagnosis or prescription.");
+
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> res = restClient.post()
+                    .uri("/agent/ask")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(Map.class);
+
+            if (res != null && res.get("answer") != null) {
+                msg.setAnswer(String.valueOf(res.get("answer")));
+                msg.setSourceMode(res.get("source_mode") != null ? String.valueOf(res.get("source_mode")) : "nvidia_nim_rag");
+                msg.setNoGuidelineMatch(Boolean.TRUE.equals(res.get("no_guideline_match")));
+                if (res.get("disclaimer") != null) {
+                    msg.setDisclaimer(String.valueOf(res.get("disclaimer")));
+                }
+                List<RiskSnapshot.Citation> citations = new ArrayList<>();
+                if (res.get("citations") instanceof List<?> rawList) {
+                    for (Object item : rawList) {
+                        if (item instanceof Map<?, ?> cm) {
+                            Integer page = null;
+                            if (cm.get("page") instanceof Number n) page = n.intValue();
+                            citations.add(new RiskSnapshot.Citation(
+                                    cm.get("chunkId") != null ? String.valueOf(cm.get("chunkId")) : "",
+                                    cm.get("source") != null ? String.valueOf(cm.get("source")) : "Clinical Guideline",
+                                    page,
+                                    cm.get("excerpt") != null ? String.valueOf(cm.get("excerpt")) : ""
+                            ));
+                        }
+                    }
+                }
+                msg.setCitations(citations);
+            } else {
+                populateAgentFallback(msg, latestRisk, lang);
+            }
+        } catch (Exception ex) {
+            log.debug("Agent service unavailable, using deterministic fallback: {}", ex.getMessage());
+            populateAgentFallback(msg, latestRisk, lang);
+        }
+
+        return agentMessageRepository.save(msg);
+    }
+
+    private void populateAgentFallback(AgentMessage msg, RiskSnapshot risk, String lang) {
+        String level = risk != null && risk.getLevel() != null ? risk.getLevel().name() : "LOW";
+        msg.setSourceMode("template_fallback");
+        msg.setNoGuidelineMatch(true);
+        msg.setCitations(List.of());
+        msg.setAnswer(switch (lang) {
+            case "mr" -> "AI सहाय्यक सध्या उपलब्ध नाही. नियम-आधारित स्तर: " + level + ". कोणतीही धोक्याची लक्षणे (ताप, छातीत दुखणे, श्वास घेण्यास त्रास) असल्यास 108 वर कॉल करून तात्काळ संदर्भित करा. हा सल्ला निदान किंवा औषधोपचार नाही.";
+            case "hi" -> "AI सहायक अभी उपलब्ध नहीं है। नियम-आधारित स्तर: " + level + "। कोई भी चेतावनी संकेत (बुखार, सीने में दर्द, साँस की तकलीफ) होने पर 108 पर कॉल कर तुरंत रेफर करें। यह निदान या उपचार नहीं है।";
+            default -> "AI assistant is temporarily unavailable. Current rule-based level is " + level + ". If any warning sign (fever, chest pain, breathlessness, stroke signs, or severe pallor with pain) is present, call 108 and refer immediately. Decision support only, not a diagnosis or prescription.";
+        });
     }
 
     public List<String> buildArithmeticSteps(RiskSnapshot snapshot, RulesConfig rules, String lang) {

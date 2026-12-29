@@ -106,6 +106,8 @@ public class RiskSnapshot {
 
     public static class RagExplanation {
         private String headline;
+        private String combinedReasoning;
+        private String mlStatusPill; // ML live | ML cached | ML offline - using rule + cached context
         private String whyItMatters;
         private List<Citation> citations = new ArrayList<>();
         private List<String> plainSteps = new ArrayList<>();
@@ -113,12 +115,16 @@ public class RiskSnapshot {
         private List<String> arithmeticSteps = new ArrayList<>();
         private boolean grounded;
         private boolean noGuidelineMatch;
-        private String sourceMode; // llm_rag | template_fallback
+        private String sourceMode; // llm_rag | grounded_template | template_fallback
         private String language; // en | mr | hi
         private Instant generatedAt;
 
         public String getHeadline() { return headline; }
         public void setHeadline(String headline) { this.headline = headline; }
+        public String getCombinedReasoning() { return combinedReasoning; }
+        public void setCombinedReasoning(String combinedReasoning) { this.combinedReasoning = combinedReasoning; }
+        public String getMlStatusPill() { return mlStatusPill; }
+        public void setMlStatusPill(String mlStatusPill) { this.mlStatusPill = mlStatusPill; }
         public String getWhyItMatters() { return whyItMatters; }
         public void setWhyItMatters(String whyItMatters) { this.whyItMatters = whyItMatters; }
         public List<Citation> getCitations() { return citations; }

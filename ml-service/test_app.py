@@ -89,6 +89,8 @@ def test_rag_explain_grounded_and_word_limit():
     )
     res = rag_explain(req)
     assert res["headline"]
+    assert res["combined_reasoning"]
+    assert res["ml_status_pill"] in {"ML live", "ML cached", "ML offline - using rule + cached context"}
     assert res["why_it_matters"]
     assert res["grounded"] is True
     assert 1 <= len(res["citations"]) <= 3
@@ -115,3 +117,29 @@ def test_rag_explain_multilingual_fallback():
         assert res["language"] == lang
         assert res["headline"]
         assert len(res["plain_steps"]) >= 1
+
+
+def test_agent_ask_deidentified_and_disclaimer():
+    from app import AgentAskRequest, agent_ask
+
+    req = AgentAskRequest(
+        question="What warning signs should I watch for in this fever case?",
+        language="en",
+        patient_context={
+            "name": "SHOULD_BE_STRIPPED",
+            "abhaId": "91-9999-9999-9999",
+            "age_band": "under_2",
+            "sex": "M",
+            "genotype": "SS",
+            "risk_level": "RED_FLAG",
+            "red_flag_reasons": ["Any fever or infection"],
+            "open_tasks": ["Overdue follow-up visit"],
+        },
+    )
+    res = agent_ask(req)
+    assert res["answer"]
+    assert "SHOULD_BE_STRIPPED" not in res["answer"]
+    assert "91-9999-9999-9999" not in res["answer"]
+    assert "not a diagnosis" in res["disclaimer"].lower()
+    for c in res["citations"]:
+        assert len(c["excerpt"].split()) <= 25

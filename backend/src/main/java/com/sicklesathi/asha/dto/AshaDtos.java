@@ -1,6 +1,7 @@
 package com.sicklesathi.asha.dto;
 
 import com.sicklesathi.common.model.*;
+import com.sicklesathi.common.service.WeatherService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -276,6 +277,28 @@ public class AshaDtos {
             String disclaimer,
             RulesConfig.Thresholds thresholds,
             RiskSnapshot.MlSecondOpinion mlSecondOpinion,
-            RiskSnapshot.RagExplanation explanation
+            RiskSnapshot.RagExplanation explanation,
+            String mlComparisonStatus, // AGREE | DISAGREE | RED_FLAG_OVERRIDE | ML_UNAVAILABLE
+            Instant lastMlComputedAt,
+            WeatherService.WeatherContextDto weatherContext
+    ) {}
+
+    public record AgentAskRequest(
+            @NotBlank(message = "question is required") String question,
+            String lang
+    ) {}
+
+    public record AgentMessageDto(
+            String id,
+            String patientId,
+            String askedBy,
+            String question,
+            String answer,
+            List<RiskSnapshot.Citation> citations,
+            String language,
+            String sourceMode,
+            String disclaimer,
+            boolean noGuidelineMatch,
+            Instant createdAt
     ) {}
 }
