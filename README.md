@@ -88,9 +88,20 @@ docker compose up --build
    cd frontend-doctor && npm install && npm run dev -- --port 5174
    ```
 
+## 5-Minute Demo Script
+1. **Landing (`http://localhost:5175`):** Show EN/मराठी/हिंदी toggle, 3 login entries (ASHA, Clinic Staff, Admin), and safety guardrail footer.
+2. **ASHA Offline & Red-Flag SMS (`http://localhost:5173`, `asha1`):**
+   - Review the **Daily Mission List** (top 5 prioritized visits).
+   - Toggle **OLED Field Mode** and **Simulate Offline** in the top bar.
+   - Open **Add Event**, use **Voice Entry** (or type `"Fever 3 days, BP 148/94"`), test the **MUAC slider** (11.0 cm = SAM), verify the **Live Explainable Risk Preview** shows `RED FLAG — Refer Immediately` and the coded **SMS deep link** (`<= 160` chars, no patient names).
+   - Save offline, inspect **More → Offline Queue & SMS**, then turn Simulate Offline off to sync.
+   - Open a patient → **Offline Aarogya Pass**, encrypt with a PIN, and decrypt locally (showing genotype masked if consent isn't granted).
+3. **PHC Nurse (`http://localhost:5174`, `nurse1` → `/phc`):**
+   - Acknowledge a red alert, inspect low-stock inventory, test **Smart Routing** for `Anti-Snake Venom`, and check any sync conflicts.
+4. **Doctor (`http://localhost:5174`, `doctor1` → `/doctor`):**
+   - Review the **5-second pre-consult card** & tele-triage queue, submit advice (`"Doctor advice (demo, not a legal prescription)"`), test the dual-consent **Carrier Compatibility** calculator, and open **Rules** / **Handover**.
+5. **District Admin (`http://localhost:5174`, `admin1` → `/admin`):**
+   - Inspect the **Amravati/Melghat fever cluster** (`Surveillance signal, not a confirmed outbreak`), export an illustrative HMIS-style CSV, approve an ASHA incentive, and test **Device Revocation**.
+
 ## Clinical Safety & Limits
-- Synthetic data only. Risk rules are illustrative and require clinical review.
-- Red flags always override scores and ML predictions with `"Refer Immediately"` (including offline on the ASHA app).
-- No diagnosis, medicine doses, or treatment advice anywhere in the UI or API.
-- Genetic results and carrier counseling require explicit consent flags.
-- LLM/RAG payloads are strictly de-identified (no names, IDs, phone numbers, or village/district strings).
+See [LIMITATIONS.md](LIMITATIONS.md) and the in-app **More → Safety & Limits** page.

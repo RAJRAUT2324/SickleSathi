@@ -1,59 +1,53 @@
-# SickleSathi REST API Contract
+# SickleSathi REST API Contract (v3)
 
 Base path: `/api`
-Format: JSON, ISO-8601 dates (`YYYY-MM-DD` or `YYYY-MM-DDTHH:mm:ssZ`).
-Auth header: `Authorization: Bearer <token>` (except `POST /api/auth/login` and `/api/health`).
+Format: JSON, ISO-8601 dates.
+Auth header: `Authorization: Bearer <token>` (optional `X-Device-Id: <deviceId>` for revocation checks).
+Error format: `{ "error": "ERROR_CODE", "message": "Human readable explanation" }`
 
 > Demo uses synthetic data. Decision-support and triage only. Not a diagnosis or prescription.
-> Illustrative weights. Clinical review required.
 
-## Error Format
-```json
-{
-  "error": "ERROR_CODE",
-  "message": "Human readable explanation"
-}
-```
-
-## Authentication & Consent
-- `POST /api/auth/login` — Body: `{ "username", "password", "deviceId?" }` → `{ "token", "username", "name", "role", "village", "phc", "district", "language" }`
+## Auth, Consents & Devices
+- `POST /api/auth/login` — Login for `ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`.
 - `GET /api/health` — Public health check.
-- `POST /api/consents` — Record patient consent flag (`patientId`, `purpose`, `granted`, `grantedAt`). Genetic results (`GENETIC_RESULTS`) and carrier counseling require active consent flags.
+- `POST /api/consents` — Record consent flag (`GENETIC_RESULTS`, `CARE_TRACKING`, `CARRIER_COUNSELING`).
+- `GET /api/auth/devices` (`ADMIN`) — List ASHA device sessions.
+- `POST /api/auth/revoke-device` (`ADMIN`) — Revoke a device session (`401 DEVICE_REVOKED` on next call with `X-Device-Id`).
 
-## ASHA Endpoints (role: `ASHA`, `ADMIN`, or `DOCTOR` where noted)
-- `GET /api/priority-list` — Ranked patients (`RED_FLAG` first, then `HIGH`, `MODERATE`, `LOW`, descending score). Query: `village`, `riskLevel`. (`ASHA`, `ADMIN`, `DOCTOR`)
-- `GET /api/today-summary` — KPI strip for logged-in ASHA village (`referNow`, `highRisk`, `dueToday`, `visitsThisMonth`). (`ASHA`, `ADMIN`, `DOCTOR`)
-- `GET /api/patients` — Paged patient search/filter (`q`, `district`, `village`, `risk`, `genotype`, `pregnant`, `overdue`, `sort`, `page`, `size`, `scope=MY_VILLAGE|MY_DISTRICT|ALL_DISTRICTS`). Broader ASHA scope reads are audited. (`ASHA`, `ADMIN`, `DOCTOR`)
-- `GET /api/districts` — District → village aggregate counts (total, redFlags, highRisk, overdue). (`ASHA`, `ADMIN`, `DOCTOR`)
-- `GET /api/patients/{id}` — Patient profile, latest risk snapshot, consent-gated genotype, tasks, referrals, consents, household, vaccinations. (`ASHA`, `ADMIN`, `DOCTOR`)
-- `GET /api/patients/{id}/timeline` — Chronological events and risk snapshot history. (`ASHA`, `ADMIN`, `DOCTOR`)
-- `GET /api/patients/{id}/schedule` — 12-month visit counts, longest gap, upcoming intervals (follow-up, CBC, vaccines) from `docs/rules.json`. (`ASHA`, `ADMIN`, `DOCTOR`)
-- `GET /api/patients/{id}/risk-assessment?lang=en|mr|hi` — 6-part assessment: deterministic rule level/score, fired rules, ML second opinion + comparison status, weather context, and de-identified RAG explanation. (`ASHA`, `ADMIN`, `DOCTOR`)
-- `GET /api/weather?district=&village=` — Cached Open-Meteo weather context for Vidarbha coordinates with illustrative flags (`HEAT_STRESS`, `COLD_STRESS`, `HIGH_HUMIDITY`, `HIGH_WIND`). (`ASHA`, `ADMIN`, `DOCTOR`)
-- `POST /api/patients/{id}/agent/ask` — De-identified patient-grounded Q&A agent backed by `agent_messages`. (`ASHA`, `ADMIN`, `DOCTOR`)
-- `GET /api/patients/{id}/agent/messages` — Recent agent Q&A history for a patient. (`ASHA`, `ADMIN`, `DOCTOR`)
-- `POST /api/events` — Record clinical event. Recomputes risk, saves `risk_snapshots`, syncs tasks, and auto-creates a `RED_FLAG` referral. (`ASHA`, `ADMIN`)
-- `POST /api/sync` — Batch idempotent upload of offline events deduplicated by `clientEventId`. (`ASHA`, `ADMIN`)
-- `GET /api/tasks` — List follow-up tasks (`status`, `type`). (`ASHA`, `ADMIN`)
-- `PATCH /api/tasks/{id}` — Update task status (`OPEN | DONE | ESCALATED`). (`ASHA`, `ADMIN`)
-- `GET /api/referrals` — List referrals (village-scoped for `ASHA`). (`ASHA`, `ADMIN`, `DOCTOR`)
-- `POST /api/referrals` — Create a referral. (`ASHA`, `ADMIN`)
-- `PATCH /api/referrals/{id}` — Update referral status (`REFERRED | REACHED | ADMITTED | DISCHARGED` + `IN_TRANSIT | COMPLETED` in v3). Auto-escalates past `referralEscalationHours`. (`ASHA`, `ADMIN`)
-- `POST /api/counseling/calculate` — Carrier inheritance outcome probabilities (requires `consentPerson1=true` and `consentPerson2=true`, else `403`). (`ASHA`, `ADMIN`)
-- `GET /api/households` / `POST /api/households` — Household screening records. (`ASHA`, `ADMIN`)
-- `GET /api/patients/{id}/pregnancy` / `PUT /api/patients/{id}/pregnancy` — Pregnancy status and trimester.
+## ASHA & Multi-Pathway Endpoints
+- `GET /api/mission-list` (`ASHA`, `DOCTOR`, `ADMIN`) — Up to `rules.missionListSize` (5) prioritized visits.
+- `GET /api/priority-list` (`ASHA`, `DOCTOR`, `ADMIN`) — Ranked patients (`RED_FLAG` first).
+- `GET /api/today-summary` (`ASHA`, `DOCTOR`, `ADMIN`) — Village KPI strip.
+- `GET /api/patients` / `GET /api/districts` — Paged search/filter with audited scope switching.
+- `POST /api/patients/check-duplicate` (`ASHA`, `PHC_NURSE`, `ADMIN`) — Devanagari-to-Latin fuzzy duplicate check (village + age ±1).
+- `GET /api/patients/{id}` / `/timeline` / `/schedule` / `/risk-assessment?lang=en|mr|hi`
+- `GET /api/patients/{id}/pass` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Aarogya Pass payload (genotype included ONLY with `GENETIC_RESULTS` consent).
+- `GET /api/patients/{id}/preconsult` (`DOCTOR`, `PHC_NURSE`, `ADMIN`) — 5-second pre-consult card.
+- `POST /api/patients/{id}/agent/ask` & `GET /api/patients/{id}/agent/messages` — De-identified RAG Q&A agent.
+- `POST /api/voice/extract` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Deterministic `en`/`mr`/`hi` keyword field extractor.
+- `GET /api/weather?district=&village=` — Cached Open-Meteo Vidarbha weather context.
+- `POST /api/events` & `POST /api/sync` — Append-only idempotent event ingestion (`clientEventId`).
+- `POST /api/sync/push` & `GET /api/sync/pull?since=ISO` — Batch events + versioned patient field-level merge (`sync_conflicts` created on critical fields `genotype`, `isPregnant`, `consent`).
+- `GET /api/sync/conflicts` & `PATCH /api/sync/conflicts/{id}/resolve` (`PHC_NURSE`, `DOCTOR`, `ADMIN`).
+- `GET /api/tasks`, `PATCH /api/tasks/{id}`, `GET/POST /api/referrals`, `PATCH /api/referrals/{id}`, `GET/POST /api/households`, `GET/PUT /api/patients/{id}/pregnancy`, `POST /api/counseling/calculate`.
 
-## Doctor Endpoints (role: `DOCTOR`)
-- `GET /api/doctor/overview` — KPI summary, highest-risk rows, cascading filter options, active rules version.
-- `GET /api/doctor/analytics` — Risk by village, 12-week overdue trend, referral completion stats, missed-dose reasons (`forgot` vs `stockout`), pregnant SCD cohort.
-- `GET /api/doctor/referrals` — Filtered referrals sorted with escalated cases first.
-- `GET /api/doctor/patients` — Paged searchable patient list.
-- `GET /api/patients/{id}/handover` — Printable one-page handover summary (90-day timeline, consent-gated genotype, missed doses, tasks, referrals, household).
-- `GET /api/rules` — Current active rules config + audit history.
-- `PUT /api/rules` — Update rule weights/thresholds (increments version, locks red-flag `"Refer Immediately"` message, writes `audit_logs`).
+## Alerts, Inventory, Routing & Tele-Consults
+- `GET /api/alerts` (`PHC_NURSE`, `DOCTOR`, `ADMIN`) — Sorted by severity then rule score.
+- `POST /api/alerts` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Creates alert + simulated SMS outbox entry when `channel=SMS_FALLBACK`.
+- `PATCH /api/alerts/{id}/acknowledge` (`PHC_NURSE`, `DOCTOR`, `ADMIN`) — Mark `ACKNOWLEDGED` or `RESOLVED`.
+- `GET /api/inventory` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Facility stock with `lowStock` flag.
+- `PATCH /api/inventory/{id}` (`PHC_NURSE`, `DOCTOR`, `ADMIN`) — Update quantity (audited).
+- `GET /api/inventory/route?item=&lat=&lng=` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Ranks facilities with stock `> 0` by distance from 2dsphere coordinates.
+- `GET /api/tele-consults`, `POST /api/tele-consults` (`<= 1 MB` per image ref), `PATCH /api/tele-consults/{id}/review` (`DOCTOR`).
 
-## ML & RAG Service (Internal, Python FastAPI, port `8000`)
-- `GET /health` — Model load status, version, feature count, disclaimer.
-- `POST /predict` — Experimental synthetic Random Forest second opinion (`probability`, `label`, `topFeatures`, `inputMode`, `imputedDefaults`, `disclaimer`).
-- `POST /rag/explain` — Grounded de-identified guideline explanation (`headline`, `combined_reasoning`, `ml_status_pill`, `why_it_matters`, `citations[]` ≤ 25 words, `plain_steps[]`, `language`, `source_mode`).
-- `POST /agent/ask` — De-identified patient-grounded Q&A with validated citations and safety disclaimer.
+## Surveillance, Incentives, Exports & Doctor Portal
+- `GET /api/outbreaks/heatmap` (`DOCTOR`, `ADMIN`, `PHC_NURSE`) — Clusters recent symptom events per `rules.json` thresholds (`"Surveillance signal, not a confirmed outbreak"`).
+- `GET /api/incentives`, `GET /api/incentives/rates`, `PATCH /api/incentives/{id}/approve` (`ADMIN`).
+- `GET /api/exports/csv?type=patients|referrals|alerts|inventory` (`ADMIN`, `DOCTOR`) — Generic HMIS-style illustrative CSV.
+- `GET /api/doctor/overview`, `/doctor/analytics`, `/doctor/referrals`, `/doctor/patients`, `/patients/{id}/handover`, `GET/PUT /api/rules` (`DOCTOR`).
+
+## ML & RAG Service (FastAPI, port `8000`)
+- `GET /health`
+- `POST /predict` — Returns `probability`, `label`, `topFeatures`, `explanationSource` (`shap_tree_explainer` or `global_feature_importance_fallback`), `explanationNote`, `disclaimer`.
+- `POST /rag/explain` — Grounded de-identified guideline explanation (`<= 25` words per citation).
+- `POST /agent/ask` — De-identified patient Q&A agent.
