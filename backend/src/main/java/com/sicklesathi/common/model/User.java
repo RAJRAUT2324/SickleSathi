@@ -6,7 +6,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 @Document(collection = "users")
 public class User {
-    public enum Role { ASHA, DOCTOR, ADMIN }
+    public enum Role { ASHA, PHC_NURSE, DOCTOR, ADMIN }
 
     @Id
     private String id;

@@ -1,9 +1,9 @@
 {
   "app": {
     "name": "सिकलसाथी",
-    "portalTitle": "डॉक्टर पोर्टल",
-    "districtDashboard": "जिला डॉक्टर डैशबोर्ड",
-    "footerDisclaimer": "डेमो में सिंथेटिक डेटा का उपयोग किया गया है। यह उपकरण निर्णय लेने में सहायता करता है; यह निदान या नुस्खा नहीं देता।",
+    "portalTitle": "क्लिनिकल पोर्टल",
+    "districtDashboard": "जिला क्लिनिकल पोर्टल",
+    "footerDisclaimer": "डेमो में कृत्रिम डेटा का उपयोग है। यह केवल निर्णय-सहायता और ट्राइएज के लिए है। यह निदान या नुस्खा नहीं है।",
     "illustrativeWeightsBanner": "उदाहरणार्थ भार (Illustrative weights)। नैदानिक समीक्षा आवश्यक है।",
     "referImmediately": "तुरंत रेफर करें (Refer Immediately)",
     "mockModeBadge": "सिंथेटिक डेमो मोड",
@@ -11,6 +11,9 @@
     "language": "भाषा"
   },
   "nav": {
+    "phc": "पीएचसी ट्राइएज",
+    "preconsult": "परामर्श और ट्राइएज",
+    "admin": "जिला प्रशासन",
     "overview": "जिला अवलोकन",
     "analytics": "रिपोर्ट और विश्लेषण",
     "rules": "नियम प्रबंधन",

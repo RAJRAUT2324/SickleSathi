@@ -76,6 +76,7 @@ public class SeedDataService implements CommandLineRunner {
 
     private final boolean seedEnabled;
     private final String ashaPassword;
+    private final String nursePassword;
     private final String doctorPassword;
     private final String adminPassword;
 
@@ -95,6 +96,7 @@ public class SeedDataService implements CommandLineRunner {
     public SeedDataService(
             @Value("${sicklesathi.seed.enabled:false}") boolean seedEnabled,
             @Value("${sicklesathi.seed.asha-password:}") String ashaPassword,
+            @Value("${sicklesathi.seed.nurse-password:}") String nursePassword,
             @Value("${sicklesathi.seed.doctor-password:}") String doctorPassword,
             @Value("${sicklesathi.seed.admin-password:}") String adminPassword,
             UserRepository userRepository,
@@ -112,6 +114,7 @@ public class SeedDataService implements CommandLineRunner {
     ) {
         this.seedEnabled = seedEnabled;
         this.ashaPassword = ashaPassword;
+        this.nursePassword = nursePassword;
         this.doctorPassword = doctorPassword;
         this.adminPassword = adminPassword;
         this.userRepository = userRepository;
@@ -165,6 +168,7 @@ public class SeedDataService implements CommandLineRunner {
 
     private void seedUsers() {
         createUserIfMissing("asha1", "Sunita Deshmukh", User.Role.ASHA, "Wardha", "Wardha Rural PHC", "Wardha", "mr", ashaPassword, "DEMO_ASHA_PASSWORD");
+        createUserIfMissing("nurse1", "Meera Patil", User.Role.PHC_NURSE, "Wardha", "Wardha Rural PHC", "Wardha", "mr", nursePassword, "DEMO_NURSE_PASSWORD");
         createUserIfMissing("doctor1", "Dr. Rajesh Kulkarni", User.Role.DOCTOR, "Wardha", "Wardha District Hospital", "Wardha", "en", doctorPassword, "DEMO_DOCTOR_PASSWORD");
         createUserIfMissing("admin1", "Program Admin", User.Role.ADMIN, "Wardha", "District Office", "Wardha", "en", adminPassword, "DEMO_ADMIN_PASSWORD");
     }

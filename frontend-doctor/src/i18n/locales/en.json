@@ -1,9 +1,9 @@
 {
   "app": {
     "name": "SickleSathi",
-    "portalTitle": "Doctor Portal",
-    "districtDashboard": "District Doctor Dashboard",
-    "footerDisclaimer": "Demo uses synthetic data. This tool supports decisions; it does not diagnose or prescribe.",
+    "portalTitle": "Clinical Portal",
+    "districtDashboard": "District Clinical Portal",
+    "footerDisclaimer": "Demo uses synthetic data. Decision-support and triage only. Not a diagnosis or prescription.",
     "illustrativeWeightsBanner": "Illustrative weights. Clinical review required.",
     "referImmediately": "Refer Immediately",
     "mockModeBadge": "Synthetic Demo Mode",
@@ -11,6 +11,9 @@
     "language": "Language"
   },
   "nav": {
+    "phc": "PHC Triage",
+    "preconsult": "Consult & Triage",
+    "admin": "District Admin",
     "overview": "District Overview",
     "analytics": "Reports & Analytics",
     "rules": "Rules Management",

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useAuth } from '@/lib/auth';
+import { homeRouteForRole, useAuth } from '@/lib/auth';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui/button';
@@ -30,8 +30,8 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      await login({ username: username.trim(), password });
-      navigate('/', { replace: true });
+      const loggedIn = await login({ username: username.trim(), password });
+      navigate(homeRouteForRole(loggedIn.role), { replace: true });
     } catch (err) {
       const apiErr = err as Partial<ApiError>;
       if (apiErr?.error === 'FORBIDDEN_ROLE') {
@@ -55,7 +55,7 @@ export function LoginPage() {
 
         <div className="max-w-md space-y-4">
           <p className="inline-flex items-center rounded-full bg-brand-tint px-3.5 py-1 text-sm font-semibold text-brand">
-            Doctor Portal
+            Clinical Portal
           </p>
           <h1 className="font-heading text-[36px] font-bold leading-[1.2] text-ink">
             {t('auth.title')}

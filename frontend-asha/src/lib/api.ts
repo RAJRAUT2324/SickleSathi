@@ -24,6 +24,28 @@ import { offlineDb } from './db';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 const AUTH_STORAGE_KEY = 'sicklesathi_asha_auth';
+const SIM_OFFLINE_KEY = 'sicklesathi_sim_offline';
+
+export function isSimulatedOffline(): boolean {
+  try {
+    return localStorage.getItem(SIM_OFFLINE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setSimulatedOffline(val: boolean): void {
+  try {
+    localStorage.setItem(SIM_OFFLINE_KEY, val ? 'true' : 'false');
+    window.dispatchEvent(new CustomEvent('sicklesathi:sim-offline', { detail: val }));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function isEffectivelyOnline(): boolean {
+  return navigator.onLine && !isSimulatedOffline();
+}
 
 export function getStoredAuth(): AuthUser | null {
   try {
@@ -43,6 +65,9 @@ export function clearAuth(): void {
 }
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (isSimulatedOffline() && path !== '/auth/login') {
+    throw new Error('Offline mode simulated — request queued locally');
+  }
   const auth = getStoredAuth();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -53,6 +78,11 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   }
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  if (res.status === 401 && path !== '/auth/login') {
+    // Clear auth & cached sensitive data on revocation / expiry
+    clearAuth();
+    offlineDb.cachedPriorityList.clear().catch(() => {});
+  }
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {

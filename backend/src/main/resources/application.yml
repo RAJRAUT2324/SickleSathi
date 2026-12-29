@@ -34,6 +34,7 @@ sicklesathi:
   seed:
     enabled: ${SEED_ON_STARTUP:false}
     asha-password: ${DEMO_ASHA_PASSWORD:}
+    nurse-password: ${DEMO_NURSE_PASSWORD:}
     doctor-password: ${DEMO_DOCTOR_PASSWORD:}
     admin-password: ${DEMO_ADMIN_PASSWORD:}
 

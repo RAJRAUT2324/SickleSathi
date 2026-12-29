@@ -159,7 +159,7 @@ export default function App() {
                   {t('heroSub')}
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                   <div className="rounded-card border border-border bg-white p-5 shadow-card flex flex-col justify-between gap-4">
                     <div className="space-y-2.5">
                       <div className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-tint text-brand">
@@ -190,6 +190,23 @@ export default function App() {
                       className="ss-transition inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control bg-brand px-4 font-semibold text-white hover:bg-brand-hover"
                     >
                       {t('loginAction')}
+                      <ArrowRight className="h-4 w-4" />
+                    </a>
+                  </div>
+
+                  <div className="rounded-card border border-border bg-white p-5 shadow-card flex flex-col justify-between gap-4">
+                    <div className="space-y-2.5">
+                      <div className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-tint text-brand">
+                        <ShieldCheck className="h-5 w-5" />
+                      </div>
+                      <h2 className="font-heading text-[18px] font-bold text-ink">{t('roleAdminTitle')}</h2>
+                      <p className="text-sm text-ink-secondary leading-relaxed">{t('roleAdminDesc')}</p>
+                    </div>
+                    <a
+                      href={DOCTOR_URL}
+                      className="ss-transition inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control border border-border bg-surface px-4 font-semibold text-ink hover:border-brand hover:text-brand"
+                    >
+                      {t('adminLoginBtn')}
                       <ArrowRight className="h-4 w-4" />
                     </a>
                   </div>
