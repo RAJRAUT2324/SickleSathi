@@ -36,3 +36,11 @@ ml-service/models/*.pkl
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Root Python virtual environment
+venv/
+.venv/
+
+# Local databases
+*.db
+*.sqlite3
