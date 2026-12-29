@@ -8,7 +8,7 @@ import java.time.Instant;
 
 @Document(collection = "referrals")
 public class Referral {
-    public enum Status { REFERRED, REACHED, ADMITTED, DISCHARGED }
+    public enum Status { REFERRED, REACHED, ADMITTED, DISCHARGED, PENDING, IN_TRANSIT, COMPLETED }
 
     @Id
     private String id;
@@ -24,6 +24,10 @@ public class Referral {
     private Instant escalatedAt;
     private String createdBy;
     private String notes;
+    private String facilityId;
+    private Integer ambulanceEtaMinutes;
+    private Instant admittedAt;
+    private Instant dischargedAt;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -47,4 +51,12 @@ public class Referral {
     public void setCreatedBy(String createdBy) { this.createdBy = createdBy; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public String getFacilityId() { return facilityId; }
+    public void setFacilityId(String facilityId) { this.facilityId = facilityId; }
+    public Integer getAmbulanceEtaMinutes() { return ambulanceEtaMinutes; }
+    public void setAmbulanceEtaMinutes(Integer ambulanceEtaMinutes) { this.ambulanceEtaMinutes = ambulanceEtaMinutes; }
+    public Instant getAdmittedAt() { return admittedAt; }
+    public void setAdmittedAt(Instant admittedAt) { this.admittedAt = admittedAt; }
+    public Instant getDischargedAt() { return dischargedAt; }
+    public void setDischargedAt(Instant dischargedAt) { this.dischargedAt = dischargedAt; }
 }

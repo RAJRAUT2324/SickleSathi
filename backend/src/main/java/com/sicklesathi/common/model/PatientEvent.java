@@ -23,6 +23,13 @@ public class PatientEvent {
     public static final String TYPE_REFERRAL = "referral";
     public static final String TYPE_BREATHLESSNESS = "breathlessness";
     public static final String TYPE_PALLOR = "pallor";
+    // Phase 2 multi-pathway event types
+    public static final String TYPE_ANC_VISIT = "ANC_VISIT";
+    public static final String TYPE_MALNUTRITION_CHECK = "MALNUTRITION_CHECK";
+    public static final String TYPE_FEVER_CASE = "FEVER_CASE";
+    public static final String TYPE_SNAKEBITE = "SNAKEBITE";
+    public static final String TYPE_HEALER_REFERRAL = "HEALER_REFERRAL";
+    public static final String TYPE_HOME_CHECK = "HOME_CHECK";
 
     @Id
     private String id;
@@ -47,6 +54,8 @@ public class PatientEvent {
     private List<String> redFlagCodes = new ArrayList<>();
     private String notes;
     private Map<String, Object> details;
+    private String voiceTranscript;
+    private String voiceLang;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -82,4 +91,8 @@ public class PatientEvent {
     public void setNotes(String notes) { this.notes = notes; }
     public Map<String, Object> getDetails() { return details; }
     public void setDetails(Map<String, Object> details) { this.details = details; }
+    public String getVoiceTranscript() { return voiceTranscript; }
+    public void setVoiceTranscript(String voiceTranscript) { this.voiceTranscript = voiceTranscript; }
+    public String getVoiceLang() { return voiceLang; }
+    public void setVoiceLang(String voiceLang) { this.voiceLang = voiceLang; }
 }

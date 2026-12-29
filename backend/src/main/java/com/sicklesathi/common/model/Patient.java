@@ -6,6 +6,7 @@ import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.index.TextIndexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +67,21 @@ public class Patient {
     private String phcPhone;
     private List<VaccinationRecord> vaccinations = new ArrayList<>();
 
+    // Phase 2 additive fields (v3 multi-pathway continuity)
+    private String bloodGroup; // A+ | A- | B+ | B- | O+ | O- | AB+ | AB-
+    private String malnutritionStatus; // NORMAL | MAM | SAM
+    private Double muacCm;
+    private List<String> allergies = new ArrayList<>();
+    private List<String> activeMedications = new ArrayList<>(); // names only, NO doses
+    private boolean isMigrated;
+    private String migrationDestination;
+    @Indexed
+    private String phoneticKey;
+    private long syncVersion = 1L;
+    private Instant clientUpdatedAt;
+    private String assignedAshaId;
+    private String familyUnitId; // mirrors householdId
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public String getSyntheticId() { return syntheticId; }
@@ -108,4 +124,28 @@ public class Patient {
     public void setPhcPhone(String phcPhone) { this.phcPhone = phcPhone; }
     public List<VaccinationRecord> getVaccinations() { return vaccinations; }
     public void setVaccinations(List<VaccinationRecord> vaccinations) { this.vaccinations = vaccinations; }
+    public String getBloodGroup() { return bloodGroup; }
+    public void setBloodGroup(String bloodGroup) { this.bloodGroup = bloodGroup; }
+    public String getMalnutritionStatus() { return malnutritionStatus; }
+    public void setMalnutritionStatus(String malnutritionStatus) { this.malnutritionStatus = malnutritionStatus; }
+    public Double getMuacCm() { return muacCm; }
+    public void setMuacCm(Double muacCm) { this.muacCm = muacCm; }
+    public List<String> getAllergies() { return allergies; }
+    public void setAllergies(List<String> allergies) { this.allergies = allergies; }
+    public List<String> getActiveMedications() { return activeMedications; }
+    public void setActiveMedications(List<String> activeMedications) { this.activeMedications = activeMedications; }
+    public boolean isMigrated() { return isMigrated; }
+    public void setMigrated(boolean migrated) { isMigrated = migrated; }
+    public String getMigrationDestination() { return migrationDestination; }
+    public void setMigrationDestination(String migrationDestination) { this.migrationDestination = migrationDestination; }
+    public String getPhoneticKey() { return phoneticKey; }
+    public void setPhoneticKey(String phoneticKey) { this.phoneticKey = phoneticKey; }
+    public long getSyncVersion() { return syncVersion; }
+    public void setSyncVersion(long syncVersion) { this.syncVersion = syncVersion; }
+    public Instant getClientUpdatedAt() { return clientUpdatedAt; }
+    public void setClientUpdatedAt(Instant clientUpdatedAt) { this.clientUpdatedAt = clientUpdatedAt; }
+    public String getAssignedAshaId() { return assignedAshaId; }
+    public void setAssignedAshaId(String assignedAshaId) { this.assignedAshaId = assignedAshaId; }
+    public String getFamilyUnitId() { return familyUnitId != null ? familyUnitId : householdId; }
+    public void setFamilyUnitId(String familyUnitId) { this.familyUnitId = familyUnitId; }
 }
