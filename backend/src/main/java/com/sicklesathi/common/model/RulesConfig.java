@@ -82,6 +82,9 @@ public class RulesConfig {
     private int severelyOverdueVisitDays = 60;
     private double extremeTempLowC = 15.0;
     private double extremeTempHighC = 38.0;
+    private double weatherHighHumidityPct = 80.0;
+    private double weatherHighWindKmh = 30.0;
+    private int weatherModifierPoints = 1;
     private Thresholds thresholds = new Thresholds();
     private List<WeightRule> weights = new ArrayList<>();
     private List<RedFlagRule> redFlags = new ArrayList<>();
@@ -112,6 +115,12 @@ public class RulesConfig {
     public void setExtremeTempLowC(double extremeTempLowC) { this.extremeTempLowC = extremeTempLowC; }
     public double getExtremeTempHighC() { return extremeTempHighC; }
     public void setExtremeTempHighC(double extremeTempHighC) { this.extremeTempHighC = extremeTempHighC; }
+    public double getWeatherHighHumidityPct() { return weatherHighHumidityPct; }
+    public void setWeatherHighHumidityPct(double weatherHighHumidityPct) { this.weatherHighHumidityPct = weatherHighHumidityPct; }
+    public double getWeatherHighWindKmh() { return weatherHighWindKmh; }
+    public void setWeatherHighWindKmh(double weatherHighWindKmh) { this.weatherHighWindKmh = weatherHighWindKmh; }
+    public int getWeatherModifierPoints() { return weatherModifierPoints; }
+    public void setWeatherModifierPoints(int weatherModifierPoints) { this.weatherModifierPoints = weatherModifierPoints; }
     public Thresholds getThresholds() { return thresholds; }
     public void setThresholds(Thresholds thresholds) { this.thresholds = thresholds; }
     public List<WeightRule> getWeights() { return weights; }

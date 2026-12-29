@@ -10,6 +10,9 @@
   "severelyOverdueVisitDays": 60,
   "extremeTempLowC": 15.0,
   "extremeTempHighC": 38.0,
+  "weatherHighHumidityPct": 80.0,
+  "weatherHighWindKmh": 30.0,
+  "weatherModifierPoints": 1,
   "thresholds": {
     "lowMax": 3,
     "moderateMax": 6,
