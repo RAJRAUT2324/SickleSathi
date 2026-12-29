@@ -143,3 +143,14 @@ def test_agent_ask_deidentified_and_disclaimer():
     assert "not a diagnosis" in res["disclaimer"].lower()
     for c in res["citations"]:
         assert len(c["excerpt"].split()) <= 25
+
+
+def test_predict_labels_shap_or_honest_fallback():
+    load_artifacts()
+    req = PredictRequest(age=20, genotype="SS", pain_score_0_10=6, fever_days=0)
+    body = predict(req)
+    assert body["explanationSource"] in {"shap_tree_explainer", "global_feature_importance_fallback"}
+    assert body["explanationNote"]
+    if body["explanationSource"] == "global_feature_importance_fallback":
+        assert "not per-patient shap" in body["explanationNote"].lower()
+

@@ -233,7 +233,56 @@ def _map_input_to_model_row(payload: Dict[str, Any], meta: Dict[str, Any]) -> Tu
     return row, input_mode, imputed
 
 
-def _top_features(model: Any, feature_names: List[str], x_proc: np.ndarray, top_k: int = 5) -> List[Dict[str, Any]]:
+def _compute_shap_features(model: Any, feature_names: List[str], x_proc: np.ndarray, top_k: int = 5) -> Optional[List[Dict[str, Any]]]:
+    """
+    Computes REAL SHAP values using shap.TreeExplainer on the fitted tree classifier.
+    Returns None cleanly if shap is not installed or incompatible (never simulates SHAP).
+    """
+    try:
+        import shap  # type: ignore
+
+        clf = model.named_steps.get("classifier") if hasattr(model, "named_steps") else model
+        explainer = shap.TreeExplainer(clf)
+        x_2d = np.asarray(x_proc, dtype=float).reshape(1, -1)
+        vals = explainer.shap_values(x_2d)
+
+        # Handle sklearn binary classification shapes across shap versions
+        if isinstance(vals, list) and len(vals) >= 2:
+            sv = np.asarray(vals[1][0], dtype=float)
+        else:
+            arr = np.asarray(vals, dtype=float)
+            if arr.ndim == 3 and arr.shape[-1] >= 2:
+                sv = arr[0, :, 1]
+            elif arr.ndim == 2:
+                sv = arr[0]
+            else:
+                return None
+
+        names = feature_names if len(feature_names) == len(sv) else [f"feature_{i}" for i in range(len(sv))]
+        pairs = []
+        for name, s in zip(names, sv):
+            sf = float(s)
+            direction = "increases_risk" if sf > 0.005 else ("decreases_risk" if sf < -0.005 else "neutral")
+            pairs.append((name, abs(sf), round(sf, 4), direction))
+        pairs.sort(key=lambda item: item[1], reverse=True)
+        return [
+            {"feature": name, "importance": round(mag, 4), "shapValue": signed, "direction": direction}
+            for name, mag, signed, direction in pairs[:top_k]
+        ]
+    except Exception as exc:
+        logger.debug("SHAP TreeExplainer unavailable (falling back to global importance): %s", exc)
+        return None
+
+
+def _top_features(model: Any, feature_names: List[str], x_proc: np.ndarray, top_k: int = 5) -> Tuple[List[Dict[str, Any]], str, str]:
+    shap_feats = _compute_shap_features(model, feature_names, x_proc, top_k=top_k)
+    if shap_feats is not None:
+        return (
+            shap_feats,
+            "shap_tree_explainer",
+            "Top factors computed via real SHAP TreeExplainer on the synthetic model.",
+        )
+
     clf = model.named_steps.get("classifier") if hasattr(model, "named_steps") else model
     importances = None
     if hasattr(clf, "feature_importances_"):
@@ -242,22 +291,25 @@ def _top_features(model: Any, feature_names: List[str], x_proc: np.ndarray, top_
         importances = np.abs(np.asarray(clf.coef_[0], dtype=float))
 
     if importances is None or len(importances) == 0:
-        return []
+        return [], "unavailable", "Feature importance unavailable."
 
     if len(feature_names) != len(importances):
         feature_names = [f"feature_{i}" for i in range(len(importances))]
 
-    # Weight global importance by magnitude of deviation from median-scaled 0 when available
     pairs = []
     for name, imp, val in zip(feature_names, importances, x_proc[: len(importances)]):
         direction = "elevated" if float(val) > 0.25 else ("lower" if float(val) < -0.25 else "baseline")
         pairs.append((name, float(imp), direction))
 
     pairs.sort(key=lambda item: item[1], reverse=True)
-    return [
-        {"feature": name, "importance": round(imp, 4), "direction": direction}
-        for name, imp, direction in pairs[:top_k]
-    ]
+    return (
+        [
+            {"feature": name, "importance": round(imp, 4), "direction": direction}
+            for name, imp, direction in pairs[:top_k]
+        ],
+        "global_feature_importance_fallback",
+        "SHAP unavailable in this runtime; showing clearly labeled global model feature importances (not per-patient SHAP).",
+    )
 
 
 @asynccontextmanager
@@ -329,10 +381,16 @@ def predict(req: PredictRequest) -> Dict[str, Any]:
     else:
         label = "LOW_RISK_SIGNAL"
 
+    top_feats, explanation_source, explanation_note = _top_features(
+        model, state.get("transformed_feature_names", []), x_proc
+    )
+
     return {
         "probability": round(prob, 4),
         "label": label,
-        "topFeatures": _top_features(model, state.get("transformed_feature_names", []), x_proc),
+        "topFeatures": top_feats,
+        "explanationSource": explanation_source,
+        "explanationNote": explanation_note,
         "disclaimer": DISCLAIMER,
         "inputMode": input_mode,
         "imputedDefaults": imputed,
