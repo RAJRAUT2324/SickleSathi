@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,8 +10,6 @@ import {
   Droplets,
   Eye,
   Forward,
-  Mic,
-  MicOff,
   Phone,
   Pill,
   Save,
@@ -23,27 +21,9 @@ import {
 import { api } from '../lib/api';
 import { enqueueOfflineEvent, offlineDb } from '../lib/db';
 import { evaluateLocalRedFlags } from '../lib/redFlags';
-import {
-  processRecognitionEvent,
-  RecognitionEventLike,
-  speechLocaleForLanguage,
-  VoiceState,
-} from '../lib/voiceTranscript';
 import { CreateEventPayload, PriorityListItem } from '../types';
 import { AlertBox, Button, Card, Input, Select } from '../components/ui';
-
-interface SpeechRecognitionHandle {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onstart: (() => void) | null;
-  onresult: ((ev: RecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort?: () => void;
-}
+import { VoiceNoteButton } from '../components/VoiceNoteButton';
 
 const EVENT_META = [
   { id: 'fever', icon: Thermometer, descKey: 'desc_fever', defaultDesc: 'High temperature or hot body' },
@@ -113,7 +93,7 @@ function painLabel(score: number): string {
 }
 
 export function AddEventPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -157,18 +137,6 @@ export function AddEventPage() {
   const [confirmedWarning, setConfirmedWarning] = useState(false);
   const [notes, setNotes] = useState('');
 
-  // Voice entry (Part 7: single ref, StrictMode-safe cleanup, zero duplicate commits)
-  const recognitionRef = useRef<SpeechRecognitionHandle | null>(null);
-  const stoppedRef = useRef(true);
-  const seenFinalRef = useRef<Set<number>>(new Set());
-  const [voiceState, setVoiceState] = useState<VoiceState>('stopped');
-  const [interimText, setInterimText] = useState('');
-  const speechSupported = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
-    return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
-  }, []);
-
   const [submitting, setSubmitting] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -188,94 +156,6 @@ export function AddEventPage() {
     loadPatients();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Create SpeechRecognition instance once and clean up on unmount (StrictMode safe)
-  useEffect(() => {
-    const w = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionHandle;
-      webkitSpeechRecognition?: new () => SpeechRecognitionHandle;
-    };
-    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SpeechRec) return;
-
-    const rec = new SpeechRec();
-    rec.continuous = true;
-    rec.interimResults = true;
-
-    rec.onstart = () => {
-      if (!stoppedRef.current) setVoiceState('listening');
-    };
-
-    rec.onresult = (event) => {
-      if (stoppedRef.current) return;
-      setNotes((prevCommitted) => {
-        const res = processRecognitionEvent(prevCommitted, event, stoppedRef.current, seenFinalRef.current);
-        setInterimText(res.interimText);
-        if (res.interimText) setVoiceState('processing');
-        else if (!stoppedRef.current) setVoiceState('listening');
-        return res.committedText;
-      });
-    };
-
-    rec.onerror = () => {
-      stoppedRef.current = true;
-      setInterimText('');
-      setVoiceState('stopped');
-    };
-
-    rec.onend = () => {
-      stoppedRef.current = true;
-      setInterimText('');
-      setVoiceState('stopped');
-    };
-
-    recognitionRef.current = rec;
-
-    return () => {
-      stoppedRef.current = true;
-      rec.onresult = null;
-      rec.onstart = null;
-      rec.onerror = null;
-      rec.onend = null;
-      try {
-        rec.stop();
-      } catch {
-        // ignore if already stopped
-      }
-      recognitionRef.current = null;
-    };
-  }, []);
-
-  const toggleVoice = () => {
-    const rec = recognitionRef.current;
-    if (!rec) return;
-
-    if (voiceState === 'listening' || voiceState === 'processing') {
-      stoppedRef.current = true;
-      setInterimText('');
-      setVoiceState('stopped');
-      try {
-        rec.stop();
-      } catch {
-        // ignore
-      }
-      return;
-    }
-
-    if (voiceState === 'starting') return;
-
-    stoppedRef.current = false;
-    seenFinalRef.current = new Set();
-    setInterimText('');
-    rec.lang = speechLocaleForLanguage(i18n.language || 'en');
-    setVoiceState('starting');
-    try {
-      rec.start();
-    } catch {
-      stoppedRef.current = true;
-      setVoiceState('stopped');
-    }
-  };
 
   const selectedPatient = patients.find((p) => p.patientId === patientId);
 
@@ -791,47 +671,20 @@ export function AddEventPage() {
               )}
             </div>
 
-            {/* Fixed Voice Notes */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor="notes" className="text-sm font-semibold text-ink">{t('notes')}</label>
-                {speechSupported ? (
-                  <button
-                    type="button"
-                    disabled={voiceState === 'starting'}
-                    onClick={toggleVoice}
-                    className={`inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
-                      voiceState === 'listening' || voiceState === 'processing'
-                        ? 'border-risk-redflag bg-risk-redflagBg text-risk-redflag'
-                        : 'border-border bg-white text-ink hover:bg-surface'
-                    }`}
-                  >
-                    {voiceState === 'listening' || voiceState === 'processing' ? (
-                      <MicOff className="h-4 w-4" />
-                    ) : (
-                      <Mic className="h-4 w-4" />
-                    )}
-                    <span>
-                      {voiceState === 'starting'
-                        ? t('voiceStarting', 'Starting...')
-                        : voiceState === 'listening'
-                        ? t('voiceListening', 'Listening')
-                        : voiceState === 'processing'
-                        ? t('voiceProcessing', 'Processing')
-                        : t('voiceStopped', 'Voice entry (Stopped)')}
-                    </span>
-                  </button>
-                ) : (
-                  <span className="text-xs text-ink-secondary">{t('voiceUnsupported')}</span>
-                )}
+            {/* Separate, clearly labeled Voice Input Control */}
+            <div className="rounded-control border border-border bg-surface p-3.5 space-y-2">
+              <div className="text-xs font-bold text-ink-secondary">
+                {t('voiceControlLabel', 'Voice note (separate control)')}
               </div>
+              <VoiceNoteButton
+                value={notes}
+                onChange={setNotes}
+                label={t('voiceEntry')}
+              />
+            </div>
 
-              {interimText && (
-                <div className="rounded-control border border-dashed border-brand/40 bg-brand-tint/40 px-3 py-1.5 text-xs text-ink-secondary">
-                  {interimText}
-                </div>
-              )}
-
+            <div className="space-y-1.5">
+              <label htmlFor="notes" className="text-sm font-semibold text-ink">{t('notes')}</label>
               <textarea
                 id="notes"
                 rows={4}

@@ -90,3 +90,26 @@ test('maps app language to Web Speech locale', () => {
   assert.equal(speechLocaleForLanguage('hi'), 'hi-IN');
   assert.equal(speechLocaleForLanguage('en'), 'en-IN');
 });
+
+test('interleaved interim updates never pollute committed text', () => {
+  const seen = new Set();
+  const s1 = processRecognitionEvent('', makeEvent(0, [{ transcript: 'patient has', isFinal: false }]), false, seen);
+  const s2 = processRecognitionEvent(s1.committedText, makeEvent(0, [{ transcript: 'patient has mild', isFinal: false }]), false, seen);
+  assert.equal(s2.committedText, '');
+  assert.equal(s2.interimText, 'patient has mild');
+
+  const s3 = processRecognitionEvent(s2.committedText, makeEvent(0, [{ transcript: 'patient has mild pain', isFinal: true }]), false, seen);
+  assert.equal(s3.committedText, 'patient has mild pain');
+  assert.equal(s3.interimText, '');
+
+  const s4 = processRecognitionEvent(
+    s3.committedText,
+    makeEvent(1, [
+      { transcript: 'patient has mild pain', isFinal: true },
+      { transcript: 'mild pain in knees', isFinal: true },
+    ]),
+    false,
+    seen
+  );
+  assert.equal(s4.committedText, 'patient has mild pain in knees');
+});

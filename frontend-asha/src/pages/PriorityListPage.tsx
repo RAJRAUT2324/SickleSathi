@@ -11,10 +11,14 @@ import {
   Baby,
   CheckCircle2,
   Calendar,
+  CloudSun,
+  Droplets,
+  Thermometer,
+  Wind,
 } from 'lucide-react';
 import { api, getStoredAuth } from '../lib/api';
 import { enqueueOfflineEvent, offlineDb } from '../lib/db';
-import { PriorityListItem, TodaySummary } from '../types';
+import { PriorityListItem, TodaySummary, WeatherContext } from '../types';
 import { RiskBadge } from '../components/RiskBadge';
 import { AlertBox, Card, EmptyState, Skeleton } from '../components/ui';
 
@@ -23,6 +27,7 @@ export function PriorityListPage() {
   const auth = getStoredAuth();
   const [patients, setPatients] = useState<PriorityListItem[]>([]);
   const [summary, setSummary] = useState<TodaySummary | null>(null);
+  const [weather, setWeather] = useState<WeatherContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [visitedBusyId, setVisitedBusyId] = useState<string | null>(null);
@@ -32,12 +37,14 @@ export function PriorityListPage() {
     setLoading(true);
     setError(null);
     try {
-      const [list, sum] = await Promise.all([
+      const [list, sum, wx] = await Promise.all([
         api.getPriorityList(),
         api.getTodaySummary().catch(() => null),
+        api.getWeather(auth?.district, auth?.village).catch(() => null),
       ]);
       setPatients(list);
       if (sum) setSummary(sum);
+      if (wx) setWeather(wx);
     } catch (err) {
       const cached = await offlineDb.cachedPriorityList.toArray();
       if (cached.length > 0) {
@@ -157,6 +164,47 @@ export function PriorityListPage() {
         </Card>
       </div>
 
+      {/* Compact Open-Meteo Weather Strip */}
+      {weather && (
+        <Card className="p-3.5 sm:p-4 bg-surface flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 text-sm text-ink">
+            <span className="inline-flex items-center gap-1.5 font-bold">
+              <CloudSun className="h-4 w-4 text-brand" />
+              {weather.village}
+            </span>
+            {weather.available ? (
+              <>
+                <span className="inline-flex items-center gap-1">
+                  <Thermometer className="h-4 w-4 text-brand" />
+                  {weather.temperatureC !== null ? `${weather.temperatureC.toFixed(1)} °C` : '—'}
+                </span>
+                <span className="inline-flex items-center gap-1 text-ink-secondary">
+                  <Droplets className="h-4 w-4" />
+                  {weather.humidityPct !== null ? `${Math.round(weather.humidityPct)}%` : '—'}
+                </span>
+                <span className="inline-flex items-center gap-1 text-ink-secondary">
+                  <Wind className="h-4 w-4" />
+                  {weather.windSpeedKmh !== null ? `${weather.windSpeedKmh.toFixed(1)} km/h` : '—'}
+                </span>
+                {weather.flags.map((flag) => (
+                  <span key={flag} className="rounded-full border border-amber-300 bg-risk-moderateBg px-2 py-0.5 text-[11px] font-semibold text-risk-moderate">
+                    {flag.replace(/_/g, ' ')}
+                  </span>
+                ))}
+              </>
+            ) : (
+              <span className="text-xs text-ink-secondary">
+                {t('weatherUnavailable', 'Weather data unavailable offline.')}
+              </span>
+            )}
+          </div>
+          <div className="text-[11px] text-ink-secondary">
+            {t('weatherDisclaimer', 'Illustrative weather modifier. Clinical review required.')}
+            {weather.fetchedAt && ` · ${weather.cached ? t('weatherCachedLabel', 'Cached') : t('weatherLiveLabel', 'Live')} ${new Date(weather.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+          </div>
+        </Card>
+      )}
+
       {toast && <AlertBox variant="success">{toast}</AlertBox>}
       {error && <AlertBox variant="danger">{error}</AlertBox>}
 
@@ -181,12 +229,12 @@ export function PriorityListPage() {
         ) : orderedPlan.length === 0 ? (
           <EmptyState icon={<Users className="h-6 w-6" />} title={t('noPatients')} />
         ) : (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {orderedPlan.map((p) => (
               <Card
                 key={p.patientId}
-                className={`p-4 sm:p-5 space-y-3 ${
-                  p.level === 'RED_FLAG' ? 'border-2 border-risk-redflag' : 'border border-border'
+                className={`p-4 sm:p-5 space-y-3 flex flex-col justify-between ${
+                  p.level === 'RED_FLAG' ? 'border border-risk-redflag/50 border-l-4 border-l-risk-redflag bg-risk-redflagBg/30' : 'border border-border'
                 }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">

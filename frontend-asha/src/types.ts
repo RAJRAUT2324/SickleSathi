@@ -73,6 +73,8 @@ export interface Citation {
 
 export interface RagExplanation {
   headline: string;
+  combinedReasoning?: string;
+  mlStatusPill?: string;
   whyItMatters: string;
   citations: Citation[];
   plainSteps: string[];
@@ -304,6 +306,22 @@ export interface VisitsScheduleResponse {
   pastVisits: PatientEvent[];
 }
 
+export interface WeatherContext {
+  district: string;
+  village: string;
+  temperatureC: number | null;
+  humidityPct: number | null;
+  windSpeedKmh: number | null;
+  observedAt: string | null;
+  flags: string[];
+  modifierPoints: number;
+  available: boolean;
+  cached: boolean;
+  source: string; // open_meteo | cache_fallback | unavailable
+  disclaimer: string;
+  fetchedAt: string | null;
+}
+
 export interface RiskAssessmentResponse {
   patientId: string;
   level: RiskLevel;
@@ -316,6 +334,23 @@ export interface RiskAssessmentResponse {
   thresholds: { lowMax: number; moderateMax: number; highMin: number };
   mlSecondOpinion: MlSecondOpinion | null;
   explanation: RagExplanation;
+  mlComparisonStatus?: 'AGREE' | 'DISAGREE' | 'RED_FLAG_OVERRIDE' | 'ML_UNAVAILABLE';
+  lastMlComputedAt?: string | null;
+  weatherContext?: WeatherContext | null;
+}
+
+export interface AgentMessageDto {
+  id: string;
+  patientId: string;
+  askedBy: string;
+  question: string;
+  answer: string;
+  citations: Citation[];
+  language: string;
+  sourceMode: string;
+  disclaimer: string;
+  noGuidelineMatch: boolean;
+  createdAt: string;
 }
 
 export interface CreateEventPayload {

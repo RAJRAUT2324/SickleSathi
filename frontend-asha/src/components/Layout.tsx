@@ -63,10 +63,10 @@ export function Layout() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface text-ink">
+    <div className="min-h-screen flex flex-col bg-bg text-ink">
       {/* Simple Top App Bar — NO nav links */}
-      <header className="sticky top-0 z-30 border-b border-border bg-white">
-        <div className="mx-auto flex h-16 max-w-content items-center justify-between gap-2 px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-border bg-bg">
+        <div className="mx-auto flex h-16 max-w-content items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandMark size={32} />
             <span className="font-heading text-lg font-bold tracking-tight text-ink truncate">

@@ -1,4 +1,5 @@
 import {
+  AgentMessageDto,
   AuthUser,
   CounselingResponse,
   CreateEventPayload,
@@ -17,6 +18,7 @@ import {
   TaskStatus,
   TodaySummary,
   VisitsScheduleResponse,
+  WeatherContext,
 } from '../types';
 import { offlineDb } from './db';
 
@@ -144,6 +146,25 @@ export const api = {
 
   async getRiskAssessment(id: string, lang: string): Promise<RiskAssessmentResponse> {
     return apiFetch<RiskAssessmentResponse>(`/patients/${id}/risk-assessment?lang=${encodeURIComponent(lang)}`);
+  },
+
+  async getWeather(district?: string, village?: string): Promise<WeatherContext> {
+    const qs = new URLSearchParams();
+    if (district) qs.set('district', district);
+    if (village) qs.set('village', village);
+    const suffix = qs.toString();
+    return apiFetch<WeatherContext>(`/weather${suffix ? `?${suffix}` : ''}`);
+  },
+
+  async getAgentMessages(patientId: string): Promise<AgentMessageDto[]> {
+    return apiFetch<AgentMessageDto[]>(`/patients/${patientId}/agent/messages`);
+  },
+
+  async askAgent(patientId: string, question: string, lang: string): Promise<AgentMessageDto> {
+    return apiFetch<AgentMessageDto>(`/patients/${patientId}/agent/ask`, {
+      method: 'POST',
+      body: JSON.stringify({ question, lang }),
+    });
   },
 
   async createEvent(payload: CreateEventPayload) {

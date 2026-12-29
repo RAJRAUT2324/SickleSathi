@@ -86,9 +86,9 @@ export function EmptyState({ icon, title, description, action }: { icon: React.R
 export function AlertBox({ variant = 'info', children, className }: { variant?: 'info' | 'warning' | 'danger' | 'success'; children: React.ReactNode; className?: string }) {
   const styles = {
     info: 'border-border bg-surface text-ink',
-    warning: 'border-amber-300 bg-risk-moderateBg text-amber-900',
-    danger: 'border-red-300 bg-risk-redflagBg text-red-900',
-    success: 'border-green-300 bg-risk-lowBg text-green-900',
+    warning: 'border-risk-high/35 bg-risk-highBg text-risk-high',
+    danger: 'border-risk-redflag/35 bg-risk-redflagBg text-risk-redflag',
+    success: 'border-risk-low/35 bg-risk-lowBg text-risk-low',
   };
   return (
     <div role={variant === 'danger' ? 'alert' : 'status'} className={cn('rounded-card border p-4 text-sm', styles[variant], className)}>

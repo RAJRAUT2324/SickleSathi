@@ -32,6 +32,7 @@ import {
 } from '../types';
 import { RiskBadge } from '../components/RiskBadge';
 import { RiskAssessmentCard } from '../components/RiskAssessmentCard';
+import { AskAiPanel } from '../components/AskAiPanel';
 import { AlertBox, Breadcrumbs, Button, Card, EmptyState, Input, Select, Skeleton } from '../components/ui';
 
 type TabId = 'overview' | 'schedule' | 'history' | 'family' | 'tasks';
@@ -291,8 +292,15 @@ export function PatientDetailPage() {
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          {/* Risk Assessment Card (replaces "Why this risk?") */}
-          <RiskAssessmentCard assessment={assessment} loading={assessmentLoading} />
+          {/* Calm Full-Screen 2-Column Split: Risk Assessment (7) + Ask AI (5) */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <div className="xl:col-span-7">
+              <RiskAssessmentCard assessment={assessment} loading={assessmentLoading} />
+            </div>
+            <div className="xl:col-span-5">
+              <AskAiPanel patientId={patient.id} />
+            </div>
+          </div>
 
           {/* Full Profile Grid */}
           <Card className="p-5 sm:p-6 space-y-4">
@@ -483,7 +491,7 @@ export function PatientDetailPage() {
                       <XAxis dataKey="label" tick={{ fill: '#4B5563', fontSize: 12 }} />
                       <YAxis allowDecimals={false} tick={{ fill: '#4B5563', fontSize: 12 }} />
                       <Tooltip />
-                      <Bar dataKey="count" fill="#C8102E" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="count" fill="#1F6F68" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
