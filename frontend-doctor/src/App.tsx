@@ -9,6 +9,9 @@ import { AnalyticsPage } from '@/pages/AnalyticsPage';
 import { RulesPage } from '@/pages/RulesPage';
 import { ReferralsPage } from '@/pages/ReferralsPage';
 import { HandoverPage } from '@/pages/HandoverPage';
+import { PhcWorkspacePage } from '@/pages/PhcWorkspacePage';
+import { DoctorWorkspacePage } from '@/pages/DoctorWorkspacePage';
+import { AdminWorkspacePage } from '@/pages/AdminWorkspacePage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -19,15 +22,6 @@ const queryClient = new QueryClient({
     },
   },
 });
-
-function RolePlaceholder({ title, subtitle }: { title: string; subtitle: string }) {
-  return (
-    <div className="rounded-card border border-border bg-white p-6 space-y-2 shadow-card">
-      <h1 className="font-heading text-2xl font-bold text-ink">{title}</h1>
-      <p className="text-sm text-ink-secondary">{subtitle}</p>
-    </div>
-  );
-}
 
 function DefaultRedirect() {
   const { user } = useAuth();
@@ -61,10 +55,7 @@ export function App() {
                 path="phc"
                 element={
                   <ProtectedRoute allowedRoles={['PHC_NURSE', 'DOCTOR', 'ADMIN']}>
-                    <RolePlaceholder
-                      title="PHC Nurse Workspace"
-                      subtitle="Incoming red-alert triage, live inventory, smart routing, and referral handover builder."
-                    />
+                    <PhcWorkspacePage />
                   </ProtectedRoute>
                 }
               />
@@ -72,10 +63,7 @@ export function App() {
                 path="doctor"
                 element={
                   <ProtectedRoute allowedRoles={['DOCTOR']}>
-                    <RolePlaceholder
-                      title="Doctor Pre-Consult & Tele-Triage"
-                      subtitle="5-second pre-consult card, async tele-triage queue, and carrier compatibility counseling."
-                    />
+                    <DoctorWorkspacePage />
                   </ProtectedRoute>
                 }
               />
@@ -83,10 +71,7 @@ export function App() {
                 path="admin"
                 element={
                   <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <RolePlaceholder
-                      title="District Admin Workspace"
-                      subtitle="Outbreak surveillance heatmap, district analytics, HMIS-style CSV exports, incentives, and device control."
-                    />
+                    <AdminWorkspacePage />
                   </ProtectedRoute>
                 }
               />
