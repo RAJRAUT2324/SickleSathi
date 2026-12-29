@@ -24,6 +24,7 @@ import { evaluateLocalRedFlags } from '../lib/redFlags';
 import { CreateEventPayload, PriorityListItem } from '../types';
 import { AlertBox, Button, Card, Input, Select } from '../components/ui';
 import { VoiceNoteButton } from '../components/VoiceNoteButton';
+import { FieldRiskPreview } from '../components/FieldRiskPreview';
 
 const EVENT_META = [
   { id: 'fever', icon: Thermometer, descKey: 'desc_fever', defaultDesc: 'High temperature or hot body' },
@@ -701,6 +702,21 @@ export function AddEventPage() {
             </div>
           </div>
         )}
+
+        <FieldRiskPreview
+          patientRef={selectedPatient?.syntheticId || patientId}
+          phcPhone={selectedPatient?.phcPhone || undefined}
+          type={type}
+          severity={severity}
+          feverDays={feverDays}
+          notes={notes}
+          redFlags={localRedFlags}
+          onApplySymptom={(sym) => {
+            if (['fever', 'pain', 'low_fluid', 'infection', 'breathlessness', 'pallor'].includes(sym)) {
+              setType(sym);
+            }
+          }}
+        />
 
         {/* Step Navigation Footer */}
         <div className="flex items-center justify-between gap-3 border-t border-border pt-4">

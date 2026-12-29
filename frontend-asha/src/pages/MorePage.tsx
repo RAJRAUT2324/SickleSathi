@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRightLeft, Calculator, ChevronRight, LogOut, UserCircle, Users, PlusCircle } from 'lucide-react';
+import { ArrowRightLeft, Award, Calculator, ChevronRight, LogOut, MessageCircle, ShieldAlert, UserCircle, Users, WifiOff, PlusCircle } from 'lucide-react';
 import { clearAuth, getStoredAuth } from '../lib/api';
 import { Card } from '../components/ui';
 
@@ -14,6 +14,10 @@ export function MorePage() {
     { to: '/referrals', title: t('navReferrals'), desc: t('referralsTitle'), icon: ArrowRightLeft },
     { to: '/households', title: t('navHouseholds'), desc: t('householdsTitle'), icon: Users },
     { to: '/counseling', title: t('navCounseling'), desc: t('counselingTitle'), icon: Calculator },
+    { to: '/community', title: 'Community Liaison', desc: 'Counseling scripts & tribal dialect status', icon: MessageCircle },
+    { to: '/incentives', title: 'Incentive Ledger', desc: 'Monthly earned activities (illustrative rates)', icon: Award },
+    { to: '/queue', title: 'Offline Queue & SMS', desc: 'Pending packets & coded SMS fallback links', icon: WifiOff },
+    { to: '/limits', title: 'Safety & Limits', desc: 'What this system does NOT do', icon: ShieldAlert },
   ];
 
   const handleLogout = () => {

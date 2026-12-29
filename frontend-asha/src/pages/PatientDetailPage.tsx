@@ -32,6 +32,7 @@ import {
 } from '../types';
 import { RiskBadge } from '../components/RiskBadge';
 import { RiskAssessmentCard } from '../components/RiskAssessmentCard';
+import { AarogyaPassCard } from '../components/AarogyaPassCard';
 import { AskAiPanel } from '../components/AskAiPanel';
 import { AlertBox, Breadcrumbs, Button, Card, EmptyState, Input, Select, Skeleton } from '../components/ui';
 
@@ -296,6 +297,7 @@ export function PatientDetailPage() {
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             <div className="xl:col-span-7">
               <RiskAssessmentCard assessment={assessment} loading={assessmentLoading} />
+              <AarogyaPassCard patientId={patient.id} />
             </div>
             <div className="xl:col-span-5">
               <AskAiPanel patientId={patient.id} />

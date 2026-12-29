@@ -11,6 +11,10 @@ import { ReferralsPage } from './pages/ReferralsPage';
 import { HouseholdsPage } from './pages/HouseholdsPage';
 import { CounselingPage } from './pages/CounselingPage';
 import { MorePage } from './pages/MorePage';
+import { CommunityPage } from './pages/CommunityPage';
+import { IncentivesPage } from './pages/IncentivesPage';
+import { QueueInspectorPage } from './pages/QueueInspectorPage';
+import { LimitsPage } from './pages/LimitsPage';
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const auth = getStoredAuth();
@@ -41,6 +45,10 @@ export default function App() {
           <Route path="referrals" element={<ReferralsPage />} />
           <Route path="households" element={<HouseholdsPage />} />
           <Route path="counseling" element={<CounselingPage />} />
+          <Route path="community" element={<CommunityPage />} />
+          <Route path="incentives" element={<IncentivesPage />} />
+          <Route path="queue" element={<QueueInspectorPage />} />
+          <Route path="limits" element={<LimitsPage />} />
           <Route path="more" element={<MorePage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

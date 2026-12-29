@@ -20,6 +20,7 @@ import { api, getStoredAuth } from '../lib/api';
 import { enqueueOfflineEvent, offlineDb } from '../lib/db';
 import { PriorityListItem, TodaySummary, WeatherContext } from '../types';
 import { RiskBadge } from '../components/RiskBadge';
+import { MissionListCard } from '../components/MissionListCard';
 import { AlertBox, Card, EmptyState, Skeleton } from '../components/ui';
 
 export function PriorityListPage() {
@@ -206,6 +207,8 @@ export function PriorityListPage() {
       )}
 
       {toast && <AlertBox variant="success">{toast}</AlertBox>}
+
+      <MissionListCard />
       {error && <AlertBox variant="danger">{error}</AlertBox>}
 
       {/* Today's Plan */}
