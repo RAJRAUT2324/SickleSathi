@@ -1,5 +1,6 @@
 package com.sicklesathi.common.security;
 
+import com.sicklesathi.common.repository.DeviceSessionRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -18,9 +19,11 @@ import java.util.List;
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
+    private final DeviceSessionRepository deviceSessionRepository;
 
-    public JwtAuthFilter(JwtService jwtService) {
+    public JwtAuthFilter(JwtService jwtService, DeviceSessionRepository deviceSessionRepository) {
         this.jwtService = jwtService;
+        this.deviceSessionRepository = deviceSessionRepository;
     }
 
     @Override
@@ -36,6 +39,17 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 String userId = claims.get("userId", String.class);
                 String village = claims.get("village", String.class);
                 String district = claims.get("district", String.class);
+                String deviceId = request.getHeader("X-Device-Id");
+                if (deviceId != null && !deviceId.isBlank()) {
+                    var sessionOpt = deviceSessionRepository.findByUserIdAndDeviceId(username, deviceId.trim());
+                    if (sessionOpt.isPresent() && sessionOpt.get().isRevoked()) {
+                        SecurityContextHolder.clearContext();
+                        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        response.setContentType("application/json");
+                        response.getWriter().write("{\"error\":\"DEVICE_REVOKED\",\"message\":\"This device session has been revoked.\"}");
+                        return;
+                    }
+                }
                 AuthenticatedUser principal = new AuthenticatedUser(userId, username, role, village, district);
                 var auth = new UsernamePasswordAuthenticationToken(
                         principal,
