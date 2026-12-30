@@ -422,6 +422,7 @@ class RagExplainRequest(BaseModel):
     mlSecondOpinion: Optional[Dict[str, Any]] = None
     weatherContext: Optional[Dict[str, Any]] = None
     patientContext: Optional[Dict[str, Any]] = None
+    trigger_facts: Optional[List[Dict[str, Any]]] = Field(default_factory=list)
     lang: Optional[str] = None
     language: Optional[str] = "en"
 

@@ -242,3 +242,36 @@ def test_stt_transcribe_auth_and_limits():
         asyncio.run(stt_transcribe(file=make_upload(b"x" * (5 * 1024 * 1024 + 10)), language="mr", duration_seconds=10.0, provider=None, authorization=auth))
     assert exc_big.value.status_code == 413
 
+
+def test_rag_explain_uses_patient_trigger_facts_and_ml_agreement():
+    from app import RagExplainRequest, rag_explain
+
+    red_req = RagExplainRequest(
+        age_band="under_2",
+        sex="M",
+        genotype="SS",
+        level="RED_FLAG",
+        red_flag_reasons=["Any fever or infection"],
+        trigger_facts=[{"type": "fever", "feverDays": 2, "date": "28 Dec"}],
+        language="en",
+    )
+    red_res = rag_explain(red_req)
+    assert "2 day" in red_res["why_it_matters"].lower()
+    assert "28 dec" in red_res["why_it_matters"].lower()
+    assert "under 2 years" in red_res["why_it_matters"].lower()
+    assert 1 <= len(red_res["citations"]) <= 3
+
+    mod_req = RagExplainRequest(
+        age_band="18_to_39",
+        sex="F",
+        genotype="SS",
+        score=5,
+        level="MODERATE",
+        fired_rules=[{"rule_id": "pain_moderate", "label": "Pain score 4 to 6", "points": 2, "detail": "Pain 5/10"}],
+        ml_output={"probability": 0.72, "label": "HIGH_RISK_SIGNAL"},
+        language="en",
+    )
+    mod_res = rag_explain(mod_req)
+    assert "disagrees" in mod_res["why_it_matters"].lower()
+    assert "rule level is always final" in mod_res["why_it_matters"].lower()
+

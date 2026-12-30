@@ -65,12 +65,33 @@ public class RagClientService {
             String language,
             WeatherService.WeatherContextDto weather
     ) {
+        return getOrComputeExplanation(patient, snapshot, rules, language, weather, List.of());
+    }
+
+    public RiskSnapshot.RagExplanation getOrComputeExplanation(
+            Patient patient,
+            RiskSnapshot snapshot,
+            RulesConfig rules,
+            String language,
+            WeatherService.WeatherContextDto weather,
+            List<PatientEvent> recentEvents
+    ) {
         String lang = normalizeLang(language);
-        // Recompute when explanation is missing, language changed, or new combinedReasoning field is absent
+        boolean levelMatches = snapshot.getLevel() == RiskSnapshot.Level.RED_FLAG
+                ? (snapshot.getExplanation() != null && snapshot.getExplanation().getHeadline() != null
+                && (snapshot.getExplanation().getHeadline().contains("Refer")
+                || snapshot.getExplanation().getHeadline().contains("तात्काळ")
+                || snapshot.getExplanation().getHeadline().contains("तुरंत")))
+                : (snapshot.getExplanation() != null && snapshot.getExplanation().getHeadline() != null
+                && !snapshot.getExplanation().getHeadline().contains("Refer Immediately"));
+        // Recompute when explanation is missing, language changed, or snapshot recomputed/changed
         if (snapshot.getExplanation() != null
+                && levelMatches
                 && lang.equalsIgnoreCase(snapshot.getExplanation().getLanguage())
                 && snapshot.getExplanation().getHeadline() != null
-                && snapshot.getExplanation().getCombinedReasoning() != null) {
+                && snapshot.getExplanation().getCombinedReasoning() != null
+                && snapshot.getExplanation().getGeneratedAt() != null
+                && (snapshot.getComputedAt() == null || !snapshot.getExplanation().getGeneratedAt().isBefore(snapshot.getComputedAt()))) {
             return snapshot.getExplanation();
         }
 
@@ -89,7 +110,8 @@ public class RagClientService {
             }
         }
 
-        RiskSnapshot.RagExplanation exp = callRagService(patient, snapshot, rules, lang, weather, liveOrCachedMl, mlIsCached, lastMlCachedAt);
+        List<Map<String, Object>> triggerFacts = buildDeidentifiedTriggerFacts(patient, recentEvents);
+        RiskSnapshot.RagExplanation exp = callRagService(patient, snapshot, rules, lang, weather, liveOrCachedMl, mlIsCached, lastMlCachedAt, triggerFacts);
         if (exp == null) {
             exp = buildTemplateFallback(snapshot, rules, lang, liveOrCachedMl, mlIsCached, weather);
         }
@@ -100,6 +122,29 @@ public class RagClientService {
         return exp;
     }
 
+    private List<Map<String, Object>> buildDeidentifiedTriggerFacts(Patient patient, List<PatientEvent> recentEvents) {
+        List<Map<String, Object>> facts = new ArrayList<>();
+        if (recentEvents == null || recentEvents.isEmpty()) return facts;
+        java.time.format.DateTimeFormatter df = java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
+        int count = 0;
+        for (PatientEvent e : recentEvents) {
+            if (count >= 6) break;
+            String type = e.getType() == null ? "" : e.getType().toLowerCase(Locale.ROOT);
+            if ("visit".equals(type) || "referral".equals(type)) continue;
+            Map<String, Object> f = new LinkedHashMap<>();
+            f.put("type", type);
+            f.put("date", e.getEventDate() != null ? df.format(e.getEventDate()) : null);
+            if (e.getFeverDays() != null && e.getFeverDays() > 0) f.put("feverDays", e.getFeverDays());
+            if (e.getMaxTempC() != null) f.put("maxTempC", e.getMaxTempC());
+            if (e.getSeverity() != null && e.getSeverity() > 0) f.put("severity", e.getSeverity());
+            if (e.isYellowEyes()) f.put("yellowEyes", true);
+            if (e.isSeverePallor()) f.put("severePallor", true);
+            facts.add(f);
+            count++;
+        }
+        return facts;
+    }
+
     private RiskSnapshot.RagExplanation callRagService(
             Patient patient,
             RiskSnapshot snapshot,
@@ -108,7 +153,8 @@ public class RagClientService {
             WeatherService.WeatherContextDto weather,
             RiskSnapshot.MlSecondOpinion mlOpinion,
             boolean mlIsCached,
-            Instant lastMlCachedAt
+            Instant lastMlCachedAt,
+            List<Map<String, Object>> triggerFacts
     ) {
         try {
             boolean isRedFlag = snapshot.getLevel() == RiskSnapshot.Level.RED_FLAG;
@@ -186,6 +232,7 @@ public class RagClientService {
             payload.put("patientContext", patientContext);
             payload.put("lang", lang);
             payload.put("language", lang);
+            payload.put("trigger_facts", triggerFacts != null ? triggerFacts : List.of());
 
             @SuppressWarnings("unchecked")
             Map<String, Object> res = restClient.post()

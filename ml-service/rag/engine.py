@@ -259,6 +259,65 @@ def _build_combined_reasoning(payload: Dict[str, Any], lang: str) -> str:
     return r_txt + m_txt + w_txt
 
 
+def _format_trigger_phrase(payload: Dict[str, Any], lang: str) -> str:
+    facts = [f for f in (payload.get("trigger_facts") or []) if isinstance(f, dict)]
+    age_band = str(payload.get("age_band") or "")
+    parts: List[str] = []
+    for f in facts[:3]:
+        ftype = str(f.get("type") or "").lower()
+        date_str = f.get("date")
+        if ftype == "fever":
+            days = f.get("feverDays") or 1
+            if lang == "mr":
+                parts.append(f"{days} दिवसांचा ताप" + (f" ({date_str} रोजी नोंद)" if date_str else ""))
+            elif lang == "hi":
+                parts.append(f"{days} दिन का बुखार" + (f" ({date_str} को दर्ज)" if date_str else ""))
+            else:
+                parts.append(f"fever for {days} day(s)" + (f" recorded on {date_str}" if date_str else ""))
+        elif ftype == "pain":
+            sev = f.get("severity")
+            if lang == "mr":
+                parts.append((f"वेदना {sev}/10" if sev else "वेदना") + (f" ({date_str})" if date_str else ""))
+            elif lang == "hi":
+                parts.append((f"दर्द {sev}/10" if sev else "दर्द") + (f" ({date_str})" if date_str else ""))
+            else:
+                parts.append((f"pain ({sev}/10)" if sev else "pain") + (f" recorded on {date_str}" if date_str else ""))
+        elif ftype == "breathlessness":
+            parts.append("धाप लागणे" if lang == "mr" else ("साँस फूलना" if lang == "hi" else "breathlessness" + (f" recorded on {date_str}" if date_str else "")))
+        elif ftype == "pallor":
+            parts.append("फिकटपणा किंवा पिवळे डोळे" if lang == "mr" else ("पीलापन या पीली आँखें" if lang == "hi" else "pallor or yellow eyes" + (f" recorded on {date_str}" if date_str else "")))
+        elif ftype == "low_fluid":
+            parts.append("कमी पाणी पिणे" if lang == "mr" else ("कम पानी पीना" if lang == "hi" else "low fluid intake" + (f" recorded on {date_str}" if date_str else "")))
+        elif ftype == "missed_dose":
+            parts.append("औषधाची गोळी चुकणे" if lang == "mr" else ("दवा की खुराक छूटना" if lang == "hi" else "missed dose" + (f" recorded on {date_str}" if date_str else "")))
+    if age_band == "under_2":
+        parts.append("मूल 2 वर्षांखालील आहे" if lang == "mr" else ("बच्चा 2 वर्ष से छोटा है" if lang == "hi" else "the child is under 2 years"))
+    return ", ".join(parts)
+
+
+def _ml_agreement_sentence(payload: Dict[str, Any], level: str, lang: str) -> str:
+    ml = payload.get("ml_output") or payload.get("mlSecondOpinion") or {}
+    prob = ml.get("probability") if isinstance(ml, dict) else None
+    if prob is None:
+        return {
+            "en": "The experimental model is offline, so the rule level is final.",
+            "mr": "प्रायोगिक मॉडेल ऑफलाइन आहे, त्यामुळे नियम-आधारित पातळी अंतिम आहे.",
+            "hi": "प्रायोगिक मॉडल ऑफ़लाइन है, इसलिए नियम स्तर अंतिम है।",
+        }[lang]
+    pct = round(float(prob) * 100)
+    ml_high = float(prob) >= 0.5
+    rule_high = level in ("HIGH", "RED_FLAG")
+    agree = (ml_high == rule_high)
+    if lang == "mr":
+        rel = "जुळते" if agree else "वेगळे मत देते"
+        return f"प्रायोगिक मॉडेलचा (सिंथेटिक डेटावर प्रशिक्षित) अंदाज {pct}% असून तो नियमाशी {rel}; नियम-आधारित पातळीच अंतिम आहे."
+    if lang == "hi":
+        rel = "सहमत है" if agree else "अलग मत देता है"
+        return f"प्रायोगिक मॉडल (सिंथेटिक डेटा पर प्रशिक्षित) का अनुमान {pct}% है और यह नियम से {rel}; नियम स्तर ही अंतिम है।"
+    rel = "agrees" if agree else "disagrees"
+    return f"The experimental model (trained on synthetic data) estimates {pct}% and {rel} with the rule check; the rule level is always final."
+
+
 def _build_template_response(
     payload: Dict[str, Any],
     retrieved: List[Dict[str, Any]],
@@ -270,66 +329,75 @@ def _build_template_response(
     red_flags = [str(x) for x in (payload.get("red_flag_reasons") or []) if x]
     fired = [r for r in (payload.get("fired_rules") or []) if isinstance(r, dict)]
 
-    citations: List[Dict[str, Any]] = []
-    for ch in retrieved[:3]:
-        citations.append({
-            "chunkId": ch["chunkId"],
-            "source": ch.get("source", "Clinical Guideline"),
-            "page": int(ch.get("page", 1)),
-            "excerpt": _truncate_words(str(ch.get("text", "")), 25),
-        })
-
+    citations = validate_and_dedupe_citations(
+        [ch["chunkId"] for ch in retrieved if ch.get("chunkId")],
+        {ch["chunkId"]: ch for ch in retrieved if ch.get("chunkId")},
+        max_count=3,
+    )
     no_match = len(citations) == 0
+    trigger_phrase = _format_trigger_phrase(payload, lang)
 
     if level == "RED_FLAG":
-        reason_txt = ", ".join(red_flags) if red_flags else "warning sign detected"
+        reason_txt = trigger_phrase or ", ".join(red_flags) or "warning sign"
         if lang == "mr":
-            headline = f"तात्काळ संदर्भ द्या: {reason_txt}."
-            why = "नोंदवलेली धोक्याची लक्षणे गंभीर समस्येची सूचना देऊ शकतात. त्वरित आरोग्य केंद्रात किंवा डॉक्टरांकडून तपासणी आवश्यक आहे."
-            steps = ["108 वर कॉल करा किंवा जवळच्या आरोग्य केंद्रात पाठवा.", "रेफरल नोंद तयार करा आणि पोहोचेपर्यंत पाठपुरावा करा."]
+            headline = f"तात्काळ संदर्भ द्या — {reason_txt}."
+            why = (
+                f"{reason_txt} नोंदवले गेले आहे. सिकल सेल आजारात ही लक्षणे गंभीर संसर्ग किंवा अचानक रक्ताची कमतरता "
+                f"दर्शवू शकतात आणि ती लवकर वाढू शकतात. आता लगेच 108 वर कॉल करा किंवा जवळच्या PHC/रुग्णालयात तात्काळ पाठवा."
+            )
+            steps = ["108 वर कॉल करा किंवा तात्काळ वाहनाची व्यवस्था करा.", "निघण्यापूर्वी PHC ला कळवा आणि रुग्ण पोहोचेपर्यंत पाठपुरावा करा."]
         elif lang == "hi":
-            headline = f"तुरंत रेफर करें: {reason_txt}।"
-            why = "दर्ज किए गए चेतावनी संकेत गंभीर समस्या का इशारा दे सकते हैं। तुरंत स्वास्थ्य केंद्र या डॉक्टर से जांच जरूरी है।"
-            steps = ["108 पर कॉल करें या नजदीकी स्वास्थ्य केंद्र भेजें।", "रेफरल दर्ज करें और पहुंचने तक फॉलो-अप करें।"]
+            headline = f"तुरंत रेफर करें — {reason_txt}।"
+            why = (
+                f"{reason_txt} दर्ज किया गया है। सिकल सेल रोग में ये संकेत गंभीर संक्रमण या अचानक खून की कमी "
+                f"का खतरा दिखा सकते हैं और तेजी से बढ़ सकते हैं। अभी 108 पर कॉल करें या नजदीकी PHC/अस्पताल तुरंत रेफर करें।"
+            )
+            steps = ["108 पर कॉल करें या तुरंत वाहन की व्यवस्था करें।", "निकलने से पहले PHC को सूचित करें और पहुंचने तक फॉलो-अप करें।"]
         else:
-            headline = f"Refer Immediately because a warning sign was recorded: {reason_txt}."
-            why = "These warning signs can signal a serious complication in sickle cell disease and need urgent evaluation at a health facility."
-            steps = ["Call 108 or arrange urgent transport to the nearest PHC/hospital.", "Record the referral and follow up until the patient reaches care."]
+            headline = f"Refer Immediately — {reason_txt}."
+            why = (
+                f"{reason_txt[:1].upper() + reason_txt[1:]} was recorded. "
+                "In sickle cell disease, this can mean a serious infection or sudden organ problem that gets worse fast. "
+                "Call 108 or take the patient to the nearest PHC or hospital right away."
+            )
+            steps = ["Call 108 or arrange urgent transport now.", "Call the PHC before leaving and track until the patient reaches care."]
     elif not fired:
+        ml_cmp = _ml_agreement_sentence(payload, level, lang)
         if lang == "mr":
             headline = "कमी जोखीम: मागील काही दिवसांत कोणताही सक्रिय जोखीम घटक नोंदवला नाही."
-            why = "सध्या कोणतीही तात्काळ जोखीम नाही. नियमित गृहभेटी, पाणी पिणे आणि वेळेवर तपासणी चालू ठेवा."
+            why = f"मागील काही दिवसांत कोणतेही गंभीर किंवा जोखमीचे लक्षण नोंदवलेले नाही. {ml_cmp} नियमित गृहभेट, भरपूर पाणी आणि तपासणी चालू ठेवा."
             steps = ["पुढची नियमित गृहभेट वेळेवर करा.", "पाणी पिणे आणि धोक्याची लक्षणे याबद्दल कुटुंबाला सांगा."]
         elif lang == "hi":
             headline = "कम जोखिम: पिछले कुछ दिनों में कोई सक्रिय जोखिम संकेत दर्ज नहीं हुआ।"
-            why = "अभी कोई तत्काल जोखिम नहीं दिखता। नियमित घर का दौरा, पानी पीना और समय पर जांच जारी रखें।"
+            why = f"पिछले कुछ दिनों में कोई गंभीर या जोखिम संकेत दर्ज नहीं हुआ है। {ml_cmp} नियमित दौरा, पर्याप्त पानी और समय पर जांच जारी रखें।"
             steps = ["अगला नियमित दौरा समय पर करें।", "परिवार को पानी और चेतावनी संकेतों की याद दिलाएं।"]
         else:
-            headline = "Low risk: no active risk signals were recorded in the recent lookback window."
-            why = "No immediate rule triggers were found. Routine follow-up, hydration, and timely check-ups help prevent sudden complications."
+            headline = "Low risk: no active warning signals were recorded in the last 14 days."
+            why = f"No urgent symptoms or missed-care signals were recorded recently. {ml_cmp} Keep routine follow-up visits and remind the family about drinking enough water."
             steps = ["Keep the next scheduled follow-up visit.", "Remind the family about drinking enough water and watching for warning signs."]
     else:
         top_labels = [str(r.get("label", "")) for r in sorted(fired, key=lambda x: int(x.get("points", 0)), reverse=True)[:2]]
-        summary = " and ".join(x for x in top_labels if x)
+        summary = trigger_phrase or " and ".join(x for x in top_labels if x)
         lvl_txt = _level_label(level, lang)
+        ml_cmp = _ml_agreement_sentence(payload, level, lang)
         if lang == "mr":
-            headline = f"{lvl_txt} जोखीम कारण: {summary} (गुण {score})."
-            why = "हा जोखीम स्तर नोंदवलेल्या अलीकडील लक्षणांवर आणि काळजीच्या अंतरावर आधारित आहे. कोणतेही नवीन धोक्याचे लक्षण दिसल्यास त्वरित रेफर करा."
+            headline = f"{lvl_txt} जोखीम (गुण {score}): {summary}."
+            why = f"{summary} यामुळे सध्याची जोखीम पातळी {lvl_txt} आहे (गुण {score}). {ml_cmp} लवकर तपासणी केल्यास गंभीर त्रास टाळता येतो."
             steps = ["प्राधान्याने गृहभेट घ्या आणि स्थिती पुन्हा नोंदवा.", "ताप किंवा श्वास घ्यायला त्रास झाल्यास लगेच रेफर करा."]
         elif lang == "hi":
-            headline = f"{lvl_txt} जोखिम कारण: {summary} (अंक {score})।"
-            why = "यह जोखिम स्तर हाल के दर्ज लक्षणों और देखभाल में अंतर पर आधारित है। कोई नया चेतावनी संकेत दिखने पर तुरंत रेफर करें।"
+            headline = f"{lvl_txt} जोखिम (अंक {score}): {summary}।"
+            why = f"{summary} के कारण वर्तमान जोखिम स्तर {lvl_txt} है (अंक {score})। {ml_cmp} समय पर जांच से गंभीर परेशानी से बचा जा सकता है।"
             steps = ["प्राथमिकता से घर का दौरा करें और स्थिति दर्ज करें।", "बुखार या सांस लेने में तकलीफ होने पर तुरंत रेफर करें।"]
         else:
-            headline = f"{lvl_txt} risk because of {summary} (score {score})."
-            why = "This level comes from the recent symptoms and follow-up signals recorded. Close checking helps catch problems before they worsen."
+            headline = f"{lvl_txt} risk (score {score}): {summary}."
+            why = f"This patient is in the {lvl_txt} band (score {score}) because of {summary}. {ml_cmp} Checking in early helps prevent sudden complications."
             steps = ["Follow up promptly and update the patient record.", "Refer immediately if fever, chest pain, or breathing trouble appears."]
 
     if no_match:
         note = {
-            "en": " No matching guideline passage met the similarity threshold.",
-            "mr": " कोणताही मार्गदर्शक संदर्भ जुळला नाही.",
-            "hi": " कोई मेल खाने वाला गाइडलाइन अंश नहीं मिला।",
+            "en": " No matching guideline proof was found.",
+            "mr": " कोणताही मार्गदर्शक पुरावा आढळला नाही.",
+            "hi": " कोई गाइडलाइन प्रमाण नहीं मिला।",
         }[lang]
         why = why + note
 
@@ -435,28 +503,22 @@ def _call_llm(payload: Dict[str, Any], retrieved: List[Dict[str, Any]], lang: st
             content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content, flags=re.IGNORECASE).strip()
         parsed = json.loads(content)
 
-        # Validate every cited chunkId REALLY exists in retrieved passages
-        safe_citations: List[Dict[str, Any]] = []
-        seen_ids = set()
-        for item in parsed.get("citations") or []:
-            if not isinstance(item, dict):
-                continue
-            cid = str(item.get("chunkId") or "").strip()
-            if cid in valid_ids and cid not in seen_ids:
-                src = valid_ids[cid]
-                safe_citations.append({
-                    "chunkId": cid,
-                    "source": src.get("source", "Clinical Guideline"),
-                    "page": int(src.get("page", 1)),
-                    "excerpt": _truncate_words(str(src.get("text", "")), 25),
-                })
-                seen_ids.add(cid)
+        # Validate every cited chunkId REALLY exists in retrieved passages (deduplicated)
+        safe_citations = validate_and_dedupe_citations(parsed.get("citations") or [], valid_ids, max_count=3)
 
         headline = str(parsed.get("headline") or "").strip()
         combined = str(parsed.get("combined_reasoning") or "").strip() or _build_combined_reasoning(payload, lang)
         why = str(parsed.get("why_it_matters") or "").strip()
         steps = [str(s).strip() for s in (parsed.get("plain_steps") or []) if str(s).strip()][:3]
         if not headline or not why:
+            return None
+
+        # Reuse Phase D-C validator: reject LLM rewrite if it adds numbers, durations, or signs absent from facts
+        det_ref = _build_template_response(payload, retrieved, lang, source_mode="grounded_template")
+        allowed_ref_text = f"{det_ref['headline']} {det_ref['why_it_matters']} {json.dumps(payload.get('trigger_facts') or [], ensure_ascii=False)}"
+        from voice_service import validate_no_new_facts
+        ok, _ = validate_no_new_facts(why, allowed_ref_text)
+        if not ok:
             return None
 
         return {

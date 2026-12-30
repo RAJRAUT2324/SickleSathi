@@ -550,7 +550,8 @@ public class AshaController {
                 });
 
         WeatherService.WeatherContextDto weather = weatherService.getWeatherContext(p.getDistrict(), p.getVillage());
-        RiskSnapshot.RagExplanation explanation = ragClientService.getOrComputeExplanation(p, latest, rules, lang, weather);
+        List<PatientEvent> recentEvents = eventRepository.findByPatientIdOrderByEventDateDescEnteredAtDesc(id);
+        RiskSnapshot.RagExplanation explanation = ragClientService.getOrComputeExplanation(p, latest, rules, lang, weather, recentEvents);
         String comparisonStatus = ragClientService.computeMlComparisonStatus(latest);
 
         // Last cached ML snapshot timestamp in MongoDB (if any snapshot ever stored mlSecondOpinion)
