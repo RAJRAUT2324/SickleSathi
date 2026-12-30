@@ -6,6 +6,7 @@ import { AgentMessageDto, Citation } from '../types';
 import { AlertBox } from './ui';
 import { VoiceNoteButton } from './VoiceNoteButton';
 import { SpeakButton } from './SpeakButton';
+import { cancelSpeech } from '../lib/speech';
 
 interface AskAiPanelProps {
   patientId: string;
@@ -141,6 +142,7 @@ export function AskAiPanel({ patientId }: AskAiPanelProps) {
   const sendQuestion = async (q: string) => {
     const trimmed = q.trim();
     if (!trimmed || submitting) return;
+    cancelSpeech();
     setSubmitting(true);
     setPendingQuestion(trimmed);
     setQuestion('');

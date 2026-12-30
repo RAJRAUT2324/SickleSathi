@@ -188,3 +188,57 @@ def test_agent_no_guideline_proof_found_fallback(monkeypatch):
     assert "no guideline proof found" in res["answer"].lower()
     assert "what to do:" in res["answer"].lower()
 
+
+def test_voice_deidentify_and_fact_validation():
+    from voice_service import deidentify_text, extract_scd_facts, normalize_voice_note, validate_no_new_facts
+
+    raw = "Kavita Meshram phone 9876543210 id 12345678 has fever for 2 days and pain"
+    deid = deidentify_text(raw, ["Kavita", "Meshram"])
+    assert "kavita" not in deid.lower()
+    assert "meshram" not in deid.lower()
+    assert "9876543210" not in deid
+    assert "12345678" not in deid
+    assert "[NAME]" in deid and "[PHONE]" in deid and "[ID]" in deid
+
+    extracted = extract_scd_facts(raw)
+    assert "fever" in extracted["symptoms"]
+    assert "pain" in extracted["symptoms"]
+    assert extracted["feverDays"] == 2
+
+    ok, err = validate_no_new_facts("Fever for 2 days and pain reported.", deid, extracted)
+    assert ok is True and err is None
+
+    bad_num, err_num = validate_no_new_facts("Fever for 5 days and pain.", deid, extracted)
+    assert bad_num is False and err_num and "unexpected" in err_num
+
+    bad_sign, err_sign = validate_no_new_facts("Fever for 2 days with breathlessness.", deid, extracted)
+    assert bad_sign is False and err_sign and "unexpected_signs" in err_sign
+
+    norm = normalize_voice_note(raw, "en", ["Kavita", "Meshram"])
+    assert norm["confirmed_required"] is True
+    assert "kavita" not in norm["deidentified_transcript"].lower()
+
+
+def test_stt_transcribe_auth_and_limits():
+    import asyncio
+    import io
+    import pytest
+    from fastapi import HTTPException, UploadFile
+    from app import stt_transcribe
+
+    def make_upload(content: bytes):
+        return UploadFile(filename="a.webm", file=io.BytesIO(content))
+
+    with pytest.raises(HTTPException) as exc_no_auth:
+        asyncio.run(stt_transcribe(file=make_upload(b"abc"), language="mr", duration_seconds=5.0, provider=None, authorization=None))
+    assert exc_no_auth.value.status_code == 401
+
+    auth = "Bearer valid_test_token_123456"
+    with pytest.raises(HTTPException) as exc_long:
+        asyncio.run(stt_transcribe(file=make_upload(b"abc"), language="mr", duration_seconds=61.0, provider=None, authorization=auth))
+    assert exc_long.value.status_code == 400
+
+    with pytest.raises(HTTPException) as exc_big:
+        asyncio.run(stt_transcribe(file=make_upload(b"x" * (5 * 1024 * 1024 + 10)), language="mr", duration_seconds=10.0, provider=None, authorization=auth))
+    assert exc_big.value.status_code == 413
+

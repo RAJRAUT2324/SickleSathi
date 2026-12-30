@@ -7,10 +7,17 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import joblib
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from rag.engine import answer_agent_question, explain_deidentified
+from voice_service import (
+    MAX_STT_BYTES,
+    MAX_STT_SECONDS,
+    normalize_voice_note,
+    transcribe_audio_bytes,
+    verify_stt_auth,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("sicklesathi-ml")
@@ -435,3 +442,47 @@ class AgentAskRequest(BaseModel):
 @app.post("/agent/ask")
 def agent_ask(req: AgentAskRequest) -> Dict[str, Any]:
     return answer_agent_question(req.model_dump())
+
+
+class VoiceNormalizeRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    transcript: str = Field(..., min_length=1, max_length=4000)
+    language: Optional[str] = "en"
+    patient_name_tokens: Optional[List[str]] = Field(default_factory=list)
+
+
+@app.post("/voice/normalize")
+def voice_normalize(req: VoiceNormalizeRequest) -> Dict[str, Any]:
+    return normalize_voice_note(req.transcript, req.language or "en", req.patient_name_tokens or [])
+
+
+@app.post("/stt/transcribe")
+async def stt_transcribe(
+    file: UploadFile = File(...),
+    language: Optional[str] = Form(None),
+    duration_seconds: Optional[float] = Form(None),
+    provider: Optional[str] = Form(None),
+    authorization: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    if not verify_stt_auth(authorization):
+        raise HTTPException(status_code=401, detail="Authentication required for /stt/transcribe.")
+    if duration_seconds is not None and duration_seconds > MAX_STT_SECONDS:
+        raise HTTPException(status_code=400, detail=f"Audio exceeds maximum duration of {int(MAX_STT_SECONDS)} seconds.")
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="Empty audio upload.")
+    if len(data) > MAX_STT_BYTES:
+        raise HTTPException(status_code=413, detail="Audio exceeds maximum upload size of 5 MB.")
+    try:
+        return transcribe_audio_bytes(
+            data=data,
+            filename=file.filename or "audio.webm",
+            content_type=file.content_type or "audio/webm",
+            language=language,
+            provider=provider,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"STT transcription failed: {exc}")

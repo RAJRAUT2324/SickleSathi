@@ -113,3 +113,33 @@ test('interleaved interim updates never pollute committed text', () => {
   );
   assert.equal(s4.committedText, 'patient has mild pain in knees');
 });
+
+test('simulates Android Chrome repeated final results in Marathi and code-mixed speech', () => {
+  const seen = new Set();
+  const r1 = processRecognitionEvent('', makeEvent(0, [{ transcript: 'रुग्णाला ताप', isFinal: true }]), false, seen);
+  assert.equal(r1.committedText, 'रुग्णाला ताप');
+
+  const r2 = processRecognitionEvent(
+    r1.committedText,
+    makeEvent(1, [
+      { transcript: 'रुग्णाला ताप', isFinal: true },
+      { transcript: 'ताप 2 दिवस आहे', isFinal: true },
+    ]),
+    false,
+    seen
+  );
+  assert.equal(r2.committedText, 'रुग्णाला ताप 2 दिवस आहे');
+
+  // Re-emission of already committed indices produces no duplication
+  const r3 = processRecognitionEvent(
+    r2.committedText,
+    makeEvent(0, [
+      { transcript: 'रुग्णाला ताप', isFinal: true },
+      { transcript: 'ताप 2 दिवस आहे', isFinal: true },
+    ]),
+    false,
+    seen
+  );
+  assert.equal(r3.committedText, 'रुग्णाला ताप 2 दिवस आहे');
+  assert.equal(r3.addedFinalCount, 0);
+});

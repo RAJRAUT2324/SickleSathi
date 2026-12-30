@@ -24,6 +24,7 @@ import { evaluateLocalRedFlags } from '../lib/redFlags';
 import { CreateEventPayload, PriorityListItem } from '../types';
 import { AlertBox, Button, Card, Input, Select } from '../components/ui';
 import { VoiceNoteButton } from '../components/VoiceNoteButton';
+import { VoiceNoteNormalizer } from '../components/VoiceNoteNormalizer';
 import { FieldRiskPreview } from '../components/FieldRiskPreview';
 
 const EVENT_META = [
@@ -681,6 +682,20 @@ export function AddEventPage() {
                 value={notes}
                 onChange={setNotes}
                 label={t('voiceEntry')}
+              />
+              <VoiceNoteNormalizer
+                rawTranscript={notes}
+                patientName={selectedPatient?.name}
+                onConfirm={(cleaned, syms, fDays) => {
+                  setNotes(cleaned);
+                  if (syms.length > 0 && !syms.includes(type)) {
+                    const first = syms[0];
+                    if (['fever', 'pain', 'low_fluid', 'infection', 'missed_dose', 'breathlessness', 'pallor'].includes(first)) {
+                      setType(first);
+                    }
+                  }
+                  if (fDays && fDays > 0) setFeverDays(fDays);
+                }}
               />
             </div>
 

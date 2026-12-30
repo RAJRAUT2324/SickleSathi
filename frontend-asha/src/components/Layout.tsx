@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { cancelSpeech } from '../lib/speech';
 import { useTranslation } from 'react-i18next';
 import {
   CalendarCheck,
@@ -20,6 +21,11 @@ const THEME_KEY = 'sicklesathi_theme';
 
 export function Layout() {
   const { t, i18n } = useTranslation();
+  const location = useLocation();
+
+  useEffect(() => {
+    cancelSpeech();
+  }, [location.pathname]);
 
   const [isOnline, setIsOnline] = useState(isEffectivelyOnline());
   const [simOffline, setSimOffline] = useState(isSimulatedOffline());
