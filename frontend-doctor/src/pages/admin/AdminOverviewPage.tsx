@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   CalendarClock,
+  Database,
   MapPin,
   OctagonAlert,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
   maskSmallCount,
 } from '@/api/adminApi';
 import { DistrictLeafletMap } from '@/components/admin/DistrictLeafletMap';
+import { DatabricksRecordsDialog } from '@/components/admin/DatabricksRecordsDialog';
 import {
   AdminEmptyState,
   AdminErrorState,
@@ -29,6 +31,7 @@ import {
 export function AdminOverviewPage() {
   const { t } = useTranslation();
   const [selectedDistrict, setSelectedDistrict] = useState<string | null>(null);
+  const [databricksOpen, setDatabricksOpen] = useState(false);
   const [offline, setOffline] = useState(() => isAppOffline());
 
   useEffect(() => {
@@ -127,12 +130,27 @@ export function AdminOverviewPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <SyntheticPreviewBadge label={t('adminPortal.aggMaskBadge', 'Aggregates · <5 masked')} />
+          <button
+            type="button"
+            onClick={() => setDatabricksOpen(true)}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[9px] px-3 text-xs font-semibold whitespace-nowrap"
+            style={{
+              backgroundColor: 'var(--doc-surface)',
+              border: '1.5px solid var(--doc-border)',
+              color: 'var(--doc-text)',
+            }}
+          >
+            <Database className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--doc-primary)' }} aria-hidden="true" />
+            <span>{t('adminPortal.dbRecordsBtn', 'Databricks records')}</span>
+          </button>
           <Link to="/admin/regions" className="doc-btn-primary text-xs sm:text-sm">
             <span>{t('adminPortal.viewRegions', 'View Regions')}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
       </div>
+
+      <DatabricksRecordsDialog open={databricksOpen} onOpenChange={setDatabricksOpen} />
 
       {isOfflineErr && <AdminOfflineBanner onRetry={refetchAll} />}
 

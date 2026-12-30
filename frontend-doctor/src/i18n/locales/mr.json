@@ -652,6 +652,25 @@
     "actionsSub": "जबाबदार व्यक्ती, तारीख व स्थितीसह जिल्हा कृती ट्रॅक करा.",
     "ashaEyebrow": "उपकरणे व मानधन नोंद",
     "ashaTitle": "आशा प्रवेश व मानधन",
-    "ashaSub": "आशा उपकरणांचा प्रवेश रद्द करा व मासिक मानधन मंजूर करा."
+    "ashaSub": "आशा उपकरणांचा प्रवेश रद्द करा व मासिक मानधन मंजूर करा.",
+    "dbRecordsBtn": "Databricks नोंदी",
+    "dbRecordsTitle": "Databricks नोंदी",
+    "dbRecordsDesc": "Databricks साइडकार सिंकमधील केवळ-वाचनीय हवामान व सिकल सेल सारांश.",
+    "dbDeidentifiedLabel": "केवळ ओळख न दर्शवणारी एकूण आकडेवारी",
+    "dbSourceLabel": "स्रोत",
+    "dbLastSyncedLabel": "शेवटचे सिंक",
+    "dbNeverSynced": "अजून सिंक झालेले नाही",
+    "dbLoading": "एकूण आकडेवारी लोड होत आहे...",
+    "dbEmptyTitle": "ऑफलाइन साइडकार स्नॅपशॉट अजून सिंक झालेला नाही",
+    "dbEmptyDesc": "analytics/databricks/summary.json किंवा MongoDB मधील databricks_climate_summary मध्ये कोणत्याही नोंदी आढळल्या नाहीत.",
+    "dbOfflineDesc": "सध्या साइडकार एंडपॉइंट उपलब्ध नाही. इतर प्रशासक स्क्रीन नेहमीप्रमाणे कार्यरत राहतील.",
+    "dbColDistrict": "district",
+    "dbColVillage": "village",
+    "dbColTemp": "temp_bucket",
+    "dbColHumidity": "humidity_bucket",
+    "dbColPatients": "patients_total",
+    "dbColRedFlags": "red_flag_count",
+    "dbColRedFlagRate": "red_flag_rate_pct",
+    "dbColAvgCrises": "avg_prior_crises_12m"
   }
 }

@@ -652,6 +652,25 @@
     "actionsSub": "Track suggested district actions with owner, due date, and status.",
     "ashaEyebrow": "Devices & Illustrative Ledger",
     "ashaTitle": "ASHA Access & Incentives",
-    "ashaSub": "Revoke lost/compromised ASHA devices and approve illustrative monthly incentives."
+    "ashaSub": "Revoke lost/compromised ASHA devices and approve illustrative monthly incentives.",
+    "dbRecordsBtn": "Databricks records",
+    "dbRecordsTitle": "Databricks records",
+    "dbRecordsDesc": "Read-only climate and sickle-cell summary snapshot from Databricks sidecar sync.",
+    "dbDeidentifiedLabel": "De-identified aggregate only",
+    "dbSourceLabel": "Source",
+    "dbLastSyncedLabel": "Last synced",
+    "dbNeverSynced": "Not synced yet",
+    "dbLoading": "Loading aggregate snapshot...",
+    "dbEmptyTitle": "Offline sidecar snapshot not synced yet",
+    "dbEmptyDesc": "No rows were found in analytics/databricks/summary.json or MongoDB collection databricks_climate_summary.",
+    "dbOfflineDesc": "Unable to reach the sidecar endpoint right now. Existing admin screens remain unaffected.",
+    "dbColDistrict": "district",
+    "dbColVillage": "village",
+    "dbColTemp": "temp_bucket",
+    "dbColHumidity": "humidity_bucket",
+    "dbColPatients": "patients_total",
+    "dbColRedFlags": "red_flag_count",
+    "dbColRedFlagRate": "red_flag_rate_pct",
+    "dbColAvgCrises": "avg_prior_crises_12m"
   }
 }

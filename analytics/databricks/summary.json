@@ -1,0 +1,36 @@
+{
+  "lastSyncedAt": "2026-12-30T16:50:00Z",
+  "note": "Synthetic demo aggregate snapshot (de-identified).",
+  "rows": [
+    {
+      "district": "Wardha",
+      "village": "Seloo",
+      "temp_bucket": "35-40C",
+      "humidity_bucket": "30-50%",
+      "patients_total": 18,
+      "red_flag_count": 3,
+      "red_flag_rate_pct": 16.7,
+      "avg_prior_crises_12m": 1.4
+    },
+    {
+      "district": "Gadchiroli",
+      "village": "Aheri",
+      "temp_bucket": "30-35C",
+      "humidity_bucket": "50-70%",
+      "patients_total": 14,
+      "red_flag_count": 2,
+      "red_flag_rate_pct": 14.3,
+      "avg_prior_crises_12m": 1.8
+    },
+    {
+      "district": "Chandrapur",
+      "village": "Warora",
+      "temp_bucket": "40C+",
+      "humidity_bucket": "20-40%",
+      "patients_total": 12,
+      "red_flag_count": 3,
+      "red_flag_rate_pct": 25.0,
+      "avg_prior_crises_12m": 2.1
+    }
+  ]
+}

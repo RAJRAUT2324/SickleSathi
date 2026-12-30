@@ -1,108 +1,258 @@
-# SickleSathi — Offline-first care continuity for rural and tribal Maharashtra
+# 🩸 SickleSathi
 
-> **Demo uses synthetic data. Decision-support and triage only. Not a diagnosis or prescription. Risk rules are illustrative and pending clinical review. The ML model is experimental (sickle cell only) and never overrides risk levels or red flags.**
+**Offline-first Sickle Cell Disease (SCD) care continuity for rural and tribal Maharashtra (Vidarbha).**
 
-SickleSathi combines an offline-capable **ASHA worker mobile PWA**, a **Clinical Portal** (Doctor, PHC Nurse, and District Admin workspaces), a shared **Spring Boot 3 backend**, and an experimental **FastAPI ML + RAG second-opinion service** around one MongoDB database (`sicklesathi`).
+[![License: MIT](https://img.shields.io/badge/License-MIT-0F766E.svg)](LICENSE)
+[![Data: Synthetic Demo](https://img.shields.io/badge/Data-Synthetic%20Demo%20Only-B45309.svg)](#%EF%B8%8F-clinical-safety--limitations)
+[![Backend: Spring Boot 3.3.5](https://img.shields.io/badge/Backend-Spring%20Boot%203.3.5-0F766E.svg)](#%EF%B8%8F-system-architecture)
+[![ML/RAG: FastAPI](https://img.shields.io/badge/ML%2FRAG-FastAPI%20%2B%20scikit--learn-1D4ED8.svg)](#%EF%B8%8F-system-architecture)
+[![Languages: EN | मराठी | हिंदी](https://img.shields.io/badge/Languages-EN%20%7C%20%E0%A4%AE%E0%A4%B0%E0%A4%BE%E0%A4%A0%E0%A5%80%20%7C%20%E0%A4%B9%E0%A4%BF%E0%A4%82%E0%A4%A6%E0%A5%80-334155.svg)](#-our-solution--key-workflows)
 
-## Architecture
+**Made by Team Antardrushti.**
+
+> [!WARNING]
+> **Clinical Safety Notice:** This demo uses **synthetic data only**. It provides **decision-support and triage assistance** — it is **not** a diagnosis or prescription. Deterministic clinical risk rules (`docs/rules.json`) are illustrative and pending clinical review, and they **always win**. The experimental ML model (sickle cell only) is strictly read-only and **never overrides** risk levels, red flags, or tasks. Do **not** enter real patient information or Aadhaar numbers.
+
+---
+
+## 🎯 Problem Statement
+
+Rural and tribal communities across Vidarbha face recurring Sickle Cell Disease (SCD) continuity gaps between households, ASHA workers, Primary Health Centres (PHCs), doctors, and district officers:
+
+- **Intermittent connectivity:** Village home visits frequently happen offline, risking dropped follow-ups, missed hydroxyurea adherence checks, and delayed red-flag escalations.
+- **Fragmented multi-lingual handoffs:** Care spans Marathi, Hindi, and English across ASHA workers, PHC nurses, doctors, and district administrators, making fast, plain-language handovers difficult.
+- **Genetics privacy & PII safety:** Screening genotypes are sensitive and require explicit consent gating; demographic registrations must prevent duplicate entries without collecting real Aadhaar numbers.
+- **Environmental context gaps:** Extreme heat and humidity shifts in Vidarbha matter for hydration reminders and surveillance, but population-level analytics must stay strictly decoupled from patient-level triage.
+
+---
+
+## 💡 Our Solution & Key Workflows
+
+SickleSathi brings four focused workspaces around one shared Spring Boot 3 backend and MongoDB database — with strict role separation, offline resilience, and privacy-first guardrails:
+
+| Capability | Description |
+| --- | --- |
+| 📱 **Offline-First ASHA PWA (`:5173`)** | Daily Mission List, village-locked patient registration (`POST /api/patients`, `source="ASHA_ENTRY"`), Dexie offline event queue, idempotent sync (`clientEventId`), SMS fallback preview, Web Speech API STT + TTS read-aloud, and grounded Ask AI chat. |
+| 🩺 **Doctor & PHC Nurse Portal (`:5174`, `/login`)** | Session-isolated clinical portal (`sicklesathi_doctor_token` / `sicklesathi_doctor_user`) for pre-consult summaries, tele-triage, `DOCTOR_VISIT` logging (`CLINIC_VISIT` / `TELECONSULT`), patient registration (`RegisterPatientDialog`, hidden from `PHC_NURSE`), printable Handover Summary, PHC low-stock inventory, and nearest-stocked Smart Routing. |
+| 🏛️ **District Admin Portal (`:5174/admin`, `/admin/login`)** | Session-isolated admin portal (`sicklesathi_admin_token` / `sicklesathi_admin_user`, `/admin/alert-log`) for `<5`-masked district aggregates, region explorer, MongoDB patient registration + detail view (`/admin/patients/:id`), ASHA device revocation, illustrative incentive approvals, and read-only Databricks climate aggregates. |
+| ⚖️ **Deterministic Rules + Grounded RAG** | `RiskRuleEngine` (driven by `docs/rules.json`) computes authoritative `LOW` / `MODERATE` / `HIGH` / `RED_FLAG` tiers. `ml-service` returns a read-only second opinion (`2s` timeout) and grounded RAG explanations with deduplicated guideline citations (`<= 25` words per quote from `docs/knowledge/nhlbi_scd_2014_key_excerpts.txt`). |
+| 🌦️ **Open-Meteo Weather Context** | Cached (`45 min` TTL) Vidarbha weather context enriches ASHA hydration and heat-awareness reminders without modifying clinical rule scores. |
+| 🔐 **Offline Aarogya Pass (`PBKDF2` + `AES-GCM`)** | Client-side WebCrypto `PBKDF2` + `AES-GCM` encrypted offline QR pass (`frontend-asha/src/lib/aarogyaPass.ts` & `cryptoCache.ts`). Genotype is included **only** when `GENETIC_RESULTS` consent is granted. |
+| 🛡️ **Consent, Duplicate & Aadhaar Guards** | `POST /api/patients` requires `CARE_TRACKING` consent, stores optional `GENETIC_RESULTS` separately in `consents`, runs Devanagari-to-Latin fuzzy duplicate checks (`village + age ±1`), auto-generates `provisionalId` when blank, logs `CREATE_PATIENT` in `audit_logs`, and rejects 12-digit Aadhaar-like numbers in **every** field while allowing 14-digit ABHA IDs. |
+| 📧 **De-Identified Monitoring Alerts** | Scheduled `MonitoringAgentService` emits `DRY_RUN_LOGGED` (default) or SMTP email previews referencing only `syntheticId` — never patient names or phone numbers. |
+
+> [!NOTE]
+> **Admin Supplies Page Removed:** The admin Supplies page, `/admin/supplies` route, **Export Stock CSV** button, and `[Synthetic Preview]` demand forecast were removed. Backend inventory endpoints (`GET /api/inventory`, `PATCH /api/inventory/{id}`, `GET /api/inventory/route`) and models remain **active** because PHC Nurse stock management, Smart Routing, and `AdminOverviewPage` (`lowStockFacilities`) depend on them.
+
+---
+
+## 🏗️ System Architecture
+
 ```text
-┌──────────────────────┐    ┌──────────────────────┐    ┌──────────────────────┐
-│ frontend-landing     │    │ frontend-asha (5173) │    │ frontend-doctor(5174)│
-│ Entry Portal (5175)  │    │ React + Vite + PWA   │    │ Clinical Portal      │
-└──────────────────────┘    │ Dexie offline queue  │    │ PHC / Doctor / Admin │
-                            └──────────┬───────────┘    └──────────┬───────────┘
-                                       │  REST /api (JWT Bearer)   │
-                                       └────────────┬──────────────┘
-                                                    ▼
-                                       ┌──────────────────────────┐     2s / 6s timeout   ┌──────────────────────┐
-                                       │ backend (8080)           ├──────────────────────►│ ml-service (8000)    │
-                                       │ Spring Boot 3, Java 17   │  (second opinion/RAG) │ FastAPI + sklearn    │
-                                       │ common / asha / doctor   │                       │ synthetic RF + RAG   │
-                                       └────────────┬─────────────┘                       └──────────────────────┘
-                                                    ▼
-                                       ┌──────────────────────────┐
-                                       │ MongoDB (sicklesathi)    │
-                                       │ Atlas or local MongoDB   │
-                                       └──────────────────────────┘
+┌────────────────────────┐   ┌────────────────────────┐   ┌────────────────────────┐
+│ frontend-landing :5175 │   │ frontend-asha :5173    │   │ frontend-doctor :5174  │
+│ Entry Portal           │   │ Offline-First PWA      │   │ /login → Doctor / PHC  │
+│ (EN / मराठी / हिंदी)    │   │ Dexie queue, STT/TTS,  │   │ /admin/login → Admin   │
+└───────────┬────────────┘   │ Aarogya Pass (AES-GCM) │   │ (Isolated sessions)    │
+            │                └───────────┬────────────┘   └───────────┬────────────┘
+            │                            │  REST /api (JWT Bearer)    │
+            │                            └────────────┬───────────────┘
+            │                                         ▼
+            │                            ┌────────────────────────────────────┐
+            │                            │ backend :8080                      │
+            │                            │ Spring Boot 3.3.5 (Java 17/JDK 26) │
+            │                            │ • RiskRuleEngine (docs/rules.json) │
+            │                            │ • MonitoringAgentService (alerts/) │
+            │                            │ • PlatformV3 / ProfileAndVisits    │
+            │                            │ • DatabricksRecordsController      │
+            │                            └─────┬──────────────┬───────────────┘
+            │                                  │              │ 2s / 6s timeout
+            │                   ┌──────────────┘              ▼ (read-only)
+            │                   ▼                    ┌────────────────────────┐
+            │        ┌────────────────────┐          │ ml-service :8000       │
+            │        │ MongoDB 8.2 :27017 │          │ FastAPI + scikit-learn │
+            │        │ sicklesathi DB     │          │ Calibrated RF v2       │
+            │        │ + databricks_      │          │ + 13 RAG chunks        │
+            │        │   climate_summary  │          └────────────────────────┘
+            │        └─────────▲──────────┘
+            │                  │ (Optional read-only aggregate sync)
+            │        ┌─────────┴──────────────────────────────┐
+            │        │ analytics/databricks/summary.json      │
+            │        │ ← Databricks SQL Warehouse / ETL Job   │
+            │        └────────────────────────────────────────┘
+            └─ Links bound explicitly to 127.0.0.1 (--host 127.0.0.1)
 ```
 
-## Folder Layout
-- `backend/` — Spring Boot 3, Java 17, Maven
-  - `common/` — shared MongoDB models, repositories, JWT security, `RiskRuleEngine`, `RulesLoader`, `MlClientService`, `RagClientService`, `WeatherService`, `CounselingService`, `AuditService`
-  - `asha/` — ASHA endpoints (`priority-list`, `patients`, `districts`, `today-summary`, `events`, `sync`, `tasks`, `referrals`, `counseling`, `households`, `pregnancy`, `weather`, `agent`), auth & seed service
-  - `doctor/` — Doctor endpoints (`doctor/overview`, `doctor/analytics`, `doctor/referrals`, `doctor/patients`, `patients/{id}/handover`, `rules`), MongoDB aggregations
-- `ml-service/` — FastAPI `GET /health`, `POST /predict`, `POST /rag/explain`, `POST /agent/ask`, `train.py`, `MODEL_CARD.md`, `rag/` (13 local guideline chunks + optional MongoDB Atlas Vector Search)
-- `frontend-landing/` — Unified entry landing page (EN/MR/HI, port `5175`)
-- `frontend-asha/` — Offline-first React PWA (EN/MR/HI, Dexie queue, Web Speech API STT + TTS read-aloud, Ask AI panel, port `5173`)
-- `frontend-doctor/` — Clinical Portal (EN/MR/HI, Recharts, TanStack Query, printable Handover Summary, port `5174`)
-- `shared/design-tokens.css` — Unified white & clinical red design tokens (`#FFFFFF`, `#C8102E`, `Plus Jakarta Sans`, `Inter`, `Noto Sans Devanagari`)
-- `docs/` — `rules.json` (single source of truth), `API.md`, `DOCTOR.md`, `knowledge/`
+### Services & Ports
 
-## Environment Variables (`.env`)
-Copy `.env.example` to `.env` (never commit `.env`):
-- `MONGODB_URI`, `MONGODB_DATABASE` (`sicklesathi`)
-- `JWT_SECRET` (32+ random chars), `JWT_EXPIRATION_MS`
-- `DEMO_ASHA_PASSWORD`, `DEMO_NURSE_PASSWORD`, `DEMO_DOCTOR_PASSWORD`, `DEMO_ADMIN_PASSWORD`
-- `ML_SERVICE_URL`, `ML_TIMEOUT_MS` (2000), `RAG_TIMEOUT_MS` (6000)
-- `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `EMBEDDING_MODEL`, `RAG_SIMILARITY_THRESHOLD`
-- `OPEN_METEO_BASE_URL`, `WEATHER_CACHE_TTL_MINUTES` (45), `WEATHER_TIMEOUT_MS` (3500)
-- `ASHA_ALLOW_BROADER_SCOPE` (`true` for audited demo scope switching)
-- `CORS_ALLOWED_ORIGINS`
-- `SEED_ON_STARTUP` (`true` to load `docs/rules.json`, seed demo users, and create **150 synthetic patients** across 4 Vidarbha districts and 15 villages)
-- Frontend: `VITE_API_BASE_URL`, `VITE_USE_MOCK=false` (in `frontend-doctor` for live API)
-
-## Demo Accounts (Seeded From Env Only)
-| Username | Role | Scope / Facility | Password Env Var |
+| Service / Path | Port | Tech Stack | Role |
 | --- | --- | --- | --- |
-| `asha1` | `ASHA` | Wardha / Wardha Rural PHC | `DEMO_ASHA_PASSWORD` |
-| `nurse1` | `PHC_NURSE` | Wardha Rural PHC | `DEMO_NURSE_PASSWORD` |
-| `doctor1` | `DOCTOR` | Wardha District Hospital | `DEMO_DOCTOR_PASSWORD` |
-| `admin1` | `ADMIN` | District Office | `DEMO_ADMIN_PASSWORD` |
+| `frontend-landing/` | `5175` | React, Vite, i18next | Unified EN / मराठी / हिंदी landing portal linking to all three workspaces |
+| `frontend-asha/` | `5173` | React, Vite PWA, Dexie, WebCrypto | Offline-first ASHA mobile PWA with encrypted cache & Aarogya Pass |
+| `frontend-doctor/` | `5174` | React, Vite, TanStack Query, Recharts, Leaflet | Houses **two session-isolated portals**: Doctor/PHC (`/login`) and District Admin (`/admin/login`) |
+| `backend/` | `8080` | Spring Boot 3.3.5, Java 17 target (JDK 26 locally) | Core REST API, JWT + RBAC, rules engine, monitoring agent, audit logs, Databricks sidecar reader |
+| `ml-service/` | `8000` | FastAPI, scikit-learn, joblib, SHAP | Experimental v2 calibrated model (`19` features), RAG explanations, Ask AI, voice normalize/STT |
+| MongoDB | `27017` | MongoDB 8.2 | Primary `sicklesathi` database (161 synthetic patient docs verified locally) |
+| `analytics/databricks/` | file | JSON snapshot | Read-only de-identified climate × SCD aggregate snapshot (`summary.json`) |
 
-## Run Everything With Docker Compose
-```bash
-docker compose up --build
+---
+
+## 📊 Databricks Sidecar Usage
+
+Databricks is integrated strictly as an **additive, read-only analytics sidecar** inside `backend/src/main/java/com/sicklesathi/platform/DatabricksRecordsController.java`. It does **not** touch `backend/.../doctor`, `ml-service`, triage rules, weather caching, voice extraction, or Aarogya Pass logic.
+
+### Endpoint & Guardrails
+- **Endpoint:** `GET /api/admin/databricks-records`
+- **Authorization:** `@PreAuthorize("hasRole('ADMIN')")` (returns `401 Unauthorized` when unauthenticated; Admin UI sends `getAuthToken('admin')`)
+- **8-Field De-Identification Allowlist:** Any extra fields (such as `name`) are stripped server-side. Only these aggregate columns are returned:
+  `district`, `village`, `temp_bucket`, `humidity_bucket`, `patients_total`, `red_flag_count`, `red_flag_rate_pct`, `avg_prior_crises_12m`
+- **Read Precedence:**
+  1. MongoDB collection `databricks_climate_summary` (when present and non-empty)
+  2. Local snapshot file `analytics/databricks/summary.json` (also checks `../analytics/databricks/summary.json`)
+  3. Safe **HTTP `200`** fallback so existing Admin screens never break:
+     ```json
+     {
+       "source": "none",
+       "lastSyncedAt": null,
+       "rows": [],
+       "configured": false,
+       "note": "Offline sidecar snapshot not synced yet"
+     }
+     ```
+- **Environment Variables (never hardcoded):**
+  - `DATABRICKS_HOST` — Databricks workspace URL (placeholder only; no credentials committed)
+  - `DATABRICKS_WAREHOUSE_ID` — SQL Warehouse ID (placeholder only)
+  - `DATABRICKS_SUMMARY_PATH` — optional path override (defaults to `analytics/databricks/summary.json`)
+
+### Admin UI Modal
+- Compact **Databricks records** button on `AdminOverviewPage.tsx` opens `DatabricksRecordsDialog.tsx` with:
+  - `De-identified aggregate only` badge
+  - `Source` & `Last synced` metadata bar + **Refresh** button
+  - Friendly offline/empty state
+  - 8-column aggregate table with EN, MR, and HI labels (no emojis or gradients)
+
+### Current Synthetic Demo Snapshot (`analytics/databricks/summary.json`)
+
+> [!NOTE]
+> These 3 rows are **synthetic de-identified demo aggregates** for local UI verification — no live Databricks workspace credentials are configured or committed.
+
+| district | village | temp_bucket | humidity_bucket | patients_total | red_flag_count | red_flag_rate_pct | avg_prior_crises_12m |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| Wardha | Seloo | `35-40C` | `30-50%` | 18 | 3 | `16.7%` | `1.4` |
+| Gadchiroli | Aheri | `30-35C` | `50-70%` | 14 | 2 | `14.3%` | `1.8` |
+| Chandrapur | Warora | `40C+` | `20-40%` | 12 | 3 | `25.0%` | `2.1` |
+
+> [!TIP]
+> **Optional Submission Proof Placeholders:** Store Databricks Lakehouse/SQL Warehouse screenshots, exported job logs, or query artifacts under `docs/oss-proof/` (not yet created in this repo) before final submission.
+
+---
+
+## 🧩 IBM Bob & Open-Source Challenge Notes
+
+### Verified Repository Facts
+- All clinical safety invariants (deterministic `RiskRuleEngine`, read-only ML with `2s` timeout, consent-gated genetics, Aadhaar rejection, de-identified alerts, and session-isolated portals) are implemented and verified in this repository.
+- No live Databricks credentials, API tokens, or `.env` secrets are committed to Git.
+- Standard open-source MIT licensing is included in [LICENSE](LICENSE).
+
+### Optional Submission Proof Checklist (`docs/oss-proof/` placeholders)
+- [ ] Add `docs/oss-proof/` folder with screenshots of the running Landing, ASHA, Doctor/PHC, Admin, and Databricks modal views.
+- [ ] Archive selected IBM Bob prompts, code review notes, and key diff highlights used during development.
+- [ ] Attach exported Databricks SQL Warehouse query/job screenshots once a live workspace is connected (`DATABRICKS_HOST` / `DATABRICKS_WAREHOUSE_ID`).
+- [ ] Add `DEMO_NURSE_PASSWORD` to local `.env` if capturing `nurse1` screenshots.
+
+---
+
+## 📡 API Endpoints Summary
+
+| Area | Endpoints | Allowed Roles | Notes |
+| --- | --- | --- | --- |
+| **Auth & Profile** | `POST /api/auth/login`, `GET/PUT /api/me`, `POST /api/me/password`, `POST /api/consents`, `GET /api/auth/devices`, `POST /api/auth/revoke-device` | Auth / `ADMIN` for devices | JWT Bearer auth; optional `X-Device-Id` revocation check |
+| **Registration** | `POST /api/patients`, `POST /api/patients/check-duplicate`, `GET /api/users/asha?village=`, `GET/POST /api/households` | `ADMIN`, `DOCTOR`, `ASHA` (`PHC_NURSE` on duplicate check) | Aadhaar rejection across all fields, `CARE_TRACKING` required, optional `GENETIC_RESULTS`, initial risk/tasks, `audit_logs` |
+| **Clinical & ASHA** | `GET /api/mission-list`, `GET /api/priority-list`, `GET /api/today-summary`, `GET /api/patients`, `GET /api/patients/{id}`, `/timeline`, `/schedule`, `/risk-assessment`, `/pass`, `/weather`, `POST /api/events`, `POST /api/sync/push`, `GET /api/sync/pull`, `POST /api/voice/extract` | `ASHA`, `DOCTOR`, `ADMIN` (`PHC_NURSE` on `/pass` & conflicts) | Idempotent offline event sync (`clientEventId`), cached Open-Meteo context, consent-gated Aarogya Pass payload |
+| **Doctor Portal** | `GET /api/doctor/overview`, `/analytics`, `/referrals`, `/patients`, `/patients/{id}/handover`, `GET/PUT /api/rules`, `POST /api/patients/{id}/visits` | `DOCTOR` | Pre-consult, tele-triage, printable handover, `CLINIC_VISIT` / `TELECONSULT` visit entries |
+| **PHC & Inventory** | `GET /api/inventory`, `PATCH /api/inventory/{id}`, `GET /api/inventory/route?item=&lat=&lng=` | `ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN` (`PATCH` restricted to staff/admin) | Kept active for PHC Nurse low-stock tracking and nearest-stocked Smart Routing |
+| **Monitoring Agent** | `GET /api/alert-logs`, `POST /api/alert-logs/run-once`, `PATCH /api/alert-logs/{id}/acknowledge`, `GET /api/notifications/me` | `DOCTOR`, `PHC_NURSE`, `ADMIN` | De-identified dry-run (`DRY_RUN_LOGGED`) or SMTP alert logs |
+| **Databricks Sidecar** | `GET /api/admin/databricks-records` | `ADMIN` | Read-only 8-field de-identified aggregate snapshot; safe HTTP `200` empty fallback |
+| **ML / RAG Service** | `GET /health`, `POST /predict`, `POST /rag/explain`, `POST /agent/ask`, `POST /voice/normalize`, `POST /stt/transcribe` | Internal / Auth | Port `8000`; experimental calibrated RF v2 (`19` features) + grounded RAG citations |
+
+See [docs/API.md](docs/API.md) and [LIMITATIONS.md](LIMITATIONS.md) for extended contracts and known limits.
+
+---
+
+## 🚀 Local Setup, Env Vars & Verification
+
+### 1. Environment Variables (`.env` placeholders — never commit secrets)
+Copy `.env.example` to `.env` and fill in your local values:
+
+```env
+MONGODB_URI=mongodb://localhost:27017/sicklesathi
+MONGODB_DATABASE=sicklesathi
+JWT_SECRET=<32+-char-random-secret>
+BACKEND_PORT=8080
+SEED_ON_STARTUP=true
+
+DEMO_ASHA_PASSWORD=<set-local-password>
+DEMO_NURSE_PASSWORD=<set-local-password-for-nurse1>
+DEMO_DOCTOR_PASSWORD=<set-local-password>
+DEMO_ADMIN_PASSWORD=<set-local-password>
+
+ML_SERVICE_URL=http://localhost:8000
+CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175,http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:5175
+
+# Optional Databricks Sidecar (leave blank for offline snapshot mode)
+DATABRICKS_HOST=
+DATABRICKS_WAREHOUSE_ID=
+DATABRICKS_SUMMARY_PATH=analytics/databricks/summary.json
 ```
-- Landing Page: `http://localhost:5175`
-- ASHA Portal: `http://localhost:5173`
-- Clinical Portal: `http://localhost:5174`
-- Backend API: `http://localhost:8080/api`
-- ML / RAG Service: `http://localhost:8000/health`
 
-## Run Locally (Without Docker)
-1. **ML / RAG Service:**
-   ```bash
-   cd ml-service && pip install -r requirements.txt
-   pytest test_app.py
-   uvicorn app:app --host 0.0.0.0 --port 8000
-   ```
-2. **Backend:**
-   ```bash
-   mvn -f backend/pom.xml clean test
-   mvn -f backend/pom.xml spring-boot:run
-   ```
-3. **Frontends:**
-   ```bash
-   cd frontend-landing && npm install && npm run dev -- --port 5175
-   cd frontend-asha && npm install && npm run dev -- --port 5173
-   cd frontend-doctor && npm install && npm run dev -- --port 5174
-   ```
+### 2. Demo Accounts (Passwords from `.env` only)
 
-## 5-Minute SCD Demo Script
-1. **Landing (`http://localhost:5175`):** Show EN/मराठी/हिंदी toggle and 3 login entries (ASHA, Clinic Staff, Admin).
-2. **ASHA Portal (`http://localhost:5173`, `asha1`):**
-   - Review the **Daily Mission List** and **Refer Immediately** card (one plain-language paragraph with patient trigger dates/values, expandable RAG proof chips, Call 108/PHC, sentence-queued **Speak** controls).
-   - Open **Ask AI Assistant** chat thread: user/assistant bubbles, inline deduplicated citation chips, disappearing suggestions, typing indicator.
-   - Open **Add Event**: record/type a casual Marathi/Hindi/mixed voice note → **Clean & Review Voice Note** (raw | cleaned | editable SCD chips → Confirm). Save offline, inspect **More → Offline Queue & SMS**.
-   - Open **More → Profile** (`/profile`): monthly summary, edit contact/language/email alerts, village/PHC change request (pending admin approval), password update.
-   - Open **More → Alerts & Notifications** (`/notifications`).
-3. **PHC Nurse (`http://localhost:5174`, `nurse1` → `/phc`):**
-   - Acknowledge a red alert, inspect SCD low-stock inventory, test **Smart Routing** for `Hydroxyurea` or `Blood O-`, and check sync conflicts.
-4. **Doctor (`http://localhost:5174`, `doctor1` → `/doctor` & `/handover`):**
-   - Review pre-consult summary & tele-triage queue, test dual-consent **Carrier Compatibility**, save a **Doctor Visit** (`CLINIC_VISIT` / `TELECONSULT`) and verify **`"Added by Dr. <name>"`** appears in ASHA Visits/History/Schedule.
-   - Open **Alert Log** (`/alert-log`), click **Run Monitor Scan Now**, expand a de-identified dry-run email preview, and acknowledge it.
-5. **District Admin (`http://localhost:5174`, `admin1` → `/admin`):**
-   - Review **Overview, Regions, Patients, ASHA Access, Alert Log**, register a synthetic patient to MongoDB (with duplicate check, consent capture, and Aadhaar rejection), export illustrative CSV, approve an ASHA incentive, and test **Device Revocation**.
+| Username | Role | Portal URL | Password Env Var |
+| --- | --- | --- | --- |
+| `asha1` | `ASHA` | `http://127.0.0.1:5173` | `DEMO_ASHA_PASSWORD` |
+| `nurse1` | `PHC_NURSE` | `http://127.0.0.1:5174/login` | `DEMO_NURSE_PASSWORD` *(currently unset locally)* |
+| `doctor1` | `DOCTOR` | `http://127.0.0.1:5174/login` | `DEMO_DOCTOR_PASSWORD` |
+| `admin1` | `ADMIN` | `http://127.0.0.1:5174/admin/login` | `DEMO_ADMIN_PASSWORD` |
 
-## Clinical Safety & Limits
-See [LIMITATIONS.md](LIMITATIONS.md) and the in-app **More → Safety & Limits** page.
+### 3. Run Locally (Windows PowerShell, without Docker)
+> Bind Vite dev servers explicitly to `127.0.0.1` so landing page links do not hit IPv6-only (`::1`) `ERR_CONNECTION_REFUSED` issues. Use `npm.cmd` if PowerShell execution policy blocks `npm.ps1`.
+
+```powershell
+# 1. ML / RAG Service (:8000)
+Set-Location ml-service; python -m uvicorn app:app --host 0.0.0.0 --port 8000
+
+# 2. Spring Boot Backend (:8080, with .env loaded & JDK 26 / Maven)
+mvn.cmd -f backend/pom.xml spring-boot:run
+
+# 3. Frontends (bound to 127.0.0.1)
+Set-Location frontend-landing; .\node_modules\.bin\vite.cmd --port 5175 --host 127.0.0.1
+Set-Location frontend-asha;    .\node_modules\.bin\vite.cmd --port 5173 --host 127.0.0.1
+Set-Location frontend-doctor;  .\node_modules\.bin\vite.cmd --port 5174 --host 127.0.0.1
+```
+
+### 4. Verification Results & Live Health Checks
+
+| Check | Command / URL | Result |
+| --- | --- | --- |
+| Backend unit tests | `mvn.cmd test` | `42` passed (`0` failures), plus `2` passed for `DatabricksRecordsControllerTest` |
+| ML / RAG tests | `python -m pytest test_app.py -q` | `12 passed` |
+| Frontend builds | `npm.cmd run build` (`tsc` + `vite build`) | Passed on `frontend-landing`, `frontend-asha`, and `frontend-doctor` |
+| Landing / ASHA / Clinical | `http://127.0.0.1:5175` · `:5173` · `:5174` | HTTP `200` |
+| Backend health | `http://127.0.0.1:8080/actuator/health` | HTTP `200` |
+| Databricks endpoint guard | `http://127.0.0.1:8080/api/admin/databricks-records` | HTTP `401` unauthenticated (`ADMIN` guard active) |
+| ML / RAG health | `http://127.0.0.1:8000/health` | HTTP `200` (`2.0.0-synthetic-calibrated`, `19` features) |
+
+### 5. Local Uncommitted Working-Tree Note
+The following Databricks sidecar additions are currently kept **uncommitted** locally:
+- `analytics/databricks/summary.json` (3 synthetic demo rows)
+- `backend/src/main/java/com/sicklesathi/platform/DatabricksRecordsController.java`
+- `backend/src/test/java/com/sicklesathi/platform/DatabricksRecordsControllerTest.java`
+- `frontend-doctor/src/components/admin/DatabricksRecordsDialog.tsx`
+- `frontend-doctor/src/pages/admin/AdminOverviewPage.tsx`
+- `frontend-doctor/src/i18n/locales/{en,mr,hi}.json`
+
+---
+
+## 📄 License
+
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.

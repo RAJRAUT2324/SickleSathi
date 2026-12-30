@@ -652,6 +652,25 @@
     "actionsSub": "ज़िम्मेदार व्यक्ति, नियत तिथि और स्थिति के साथ कार्य ट्रैक करें।",
     "ashaEyebrow": "उपकरण व प्रोत्साहन खाते",
     "ashaTitle": "आशा पहुँच व प्रोत्साहन",
-    "ashaSub": "आशा उपकरणों की पहुँच रद्द करें व उदाहरणार्थ मासिक प्रोत्साहन स्वीकृत करें।"
+    "ashaSub": "आशा उपकरणों की पहुँच रद्द करें व उदाहरणार्थ मासिक प्रोत्साहन स्वीकृत करें।",
+    "dbRecordsBtn": "Databricks रिकॉर्ड",
+    "dbRecordsTitle": "Databricks रिकॉर्ड",
+    "dbRecordsDesc": "Databricks साइडकार सिंक से केवल-पठनीय जलवायु व सिकल सेल सारांश।",
+    "dbDeidentifiedLabel": "केवल गैर-पहचान सकल आँकड़े",
+    "dbSourceLabel": "स्रोत",
+    "dbLastSyncedLabel": "अंतिम सिंक",
+    "dbNeverSynced": "अभी सिंक नहीं हुआ",
+    "dbLoading": "सकल स्नैपशॉट लोड हो रहा है...",
+    "dbEmptyTitle": "ऑफ़लाइन साइडकार स्नैपशॉट अभी सिंक नहीं हुआ है",
+    "dbEmptyDesc": "analytics/databricks/summary.json या MongoDB संग्रह databricks_climate_summary में कोई पंक्ति नहीं मिली।",
+    "dbOfflineDesc": "अभी साइडकार एंडपॉइंट उपलब्ध नहीं है। अन्य प्रशासक स्क्रीन अप्रभावित रहेंगी।",
+    "dbColDistrict": "district",
+    "dbColVillage": "village",
+    "dbColTemp": "temp_bucket",
+    "dbColHumidity": "humidity_bucket",
+    "dbColPatients": "patients_total",
+    "dbColRedFlags": "red_flag_count",
+    "dbColRedFlagRate": "red_flag_rate_pct",
+    "dbColAvgCrises": "avg_prior_crises_12m"
   }
 }
