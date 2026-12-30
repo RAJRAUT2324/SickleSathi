@@ -240,6 +240,20 @@ def _map_input_to_model_row(payload: Dict[str, Any], meta: Dict[str, Any]) -> Tu
     return row, input_mode, imputed
 
 
+def _unwrap_estimator(clf: Any) -> Any:
+    """Unwrap CalibratedClassifierCV / FrozenEstimator to reach the fitted base estimator."""
+    if hasattr(clf, "calibrated_classifiers_") and clf.calibrated_classifiers_:
+        inner = clf.calibrated_classifiers_[0]
+        if hasattr(inner, "estimator"):
+            est = inner.estimator
+            if hasattr(est, "estimator") and not hasattr(est, "feature_importances_") and not hasattr(est, "coef_"):
+                return est.estimator
+            return est
+    if hasattr(clf, "estimator"):
+        return clf.estimator
+    return clf
+
+
 def _compute_shap_features(model: Any, feature_names: List[str], x_proc: np.ndarray, top_k: int = 5) -> Optional[List[Dict[str, Any]]]:
     """
     Computes REAL SHAP values using shap.TreeExplainer on the fitted tree classifier.
@@ -248,7 +262,8 @@ def _compute_shap_features(model: Any, feature_names: List[str], x_proc: np.ndar
     try:
         import shap  # type: ignore
 
-        clf = model.named_steps.get("classifier") if hasattr(model, "named_steps") else model
+        raw_clf = model.named_steps.get("classifier") if hasattr(model, "named_steps") else model
+        clf = _unwrap_estimator(raw_clf)
         explainer = shap.TreeExplainer(clf)
         x_2d = np.asarray(x_proc, dtype=float).reshape(1, -1)
         vals = explainer.shap_values(x_2d)
@@ -290,7 +305,8 @@ def _top_features(model: Any, feature_names: List[str], x_proc: np.ndarray, top_
             "Top factors computed via real SHAP TreeExplainer on the synthetic model.",
         )
 
-    clf = model.named_steps.get("classifier") if hasattr(model, "named_steps") else model
+    raw_clf = model.named_steps.get("classifier") if hasattr(model, "named_steps") else model
+    clf = _unwrap_estimator(raw_clf)
     importances = None
     if hasattr(clf, "feature_importances_"):
         importances = np.asarray(clf.feature_importances_, dtype=float)
