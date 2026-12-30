@@ -10,6 +10,7 @@ export function MorePage() {
   const auth = getStoredAuth();
 
   const items = [
+    { to: '/profile', title: t('navProfile', 'Profile'), desc: t('profileDesc', 'Contact info, password, language & monthly summary'), icon: UserCircle },
     { to: '/events/new', title: t('navAddEvent'), desc: t('addEventTitle'), icon: PlusCircle },
     { to: '/referrals', title: t('navReferrals'), desc: t('referralsTitle'), icon: ArrowRightLeft },
     { to: '/households', title: t('navHouseholds'), desc: t('householdsTitle'), icon: Users },

@@ -17,7 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { api } from '@/lib/api';
+import { api, getAuthToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import {
@@ -64,6 +64,7 @@ export function HandoverPage() {
   // Local visit workspace state
   const [docState, setDocState] = useState<DoctorPatientState | null>(null);
   const [status, setStatus] = useState<VisitMeetStatus>('WAITING');
+  const [visitType, setVisitType] = useState<'CLINIC_VISIT' | 'TELECONSULT'>('CLINIC_VISIT');
   const [condition, setCondition] = useState<PatientCondition>('Stable');
   const [observations, setObservations] = useState('');
   const [adviceNote, setAdviceNote] = useState('');
@@ -147,33 +148,57 @@ export function HandoverPage() {
     );
   };
 
-  const handleSaveVisit = (e: React.FormEvent) => {
+  const handleSaveVisit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedId) return;
     const finalStatus: VisitMeetStatus = status === 'WAITING' ? 'SEEN' : status;
-    const updated = saveDoctorVisitEntry({
-      id: `doc-visit-${Date.now()}`,
-      patientId: selectedId,
-      status: finalStatus,
-      condition,
-      observations: observations.trim(),
-      adviceNote: adviceNote.trim(),
-      nextVisitDate,
-      nextVisitReason: nextVisitReason.trim(),
-      remindAsha,
-      doctorName,
-      savedAt: new Date().toISOString(),
-    });
-    setDocState(updated);
-    setStatus(finalStatus);
-    showToast(
-      nextVisitDate
-        ? t('visitWs.savedWithDate', {
-            date: nextVisitDate,
-            defaultValue: `Visit saved and next follow-up scheduled for ${nextVisitDate}.`,
-          })
-        : t('visitWs.savedToast', 'Visit summary saved locally.')
-    );
+    const token = getAuthToken() || '';
+    try {
+      const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+      const res = await fetch(`${apiBase}/patients/${selectedId}/visits`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          visitDate: new Date().toISOString().slice(0, 10),
+          visitType,
+          clinicalSummary: observations.trim(),
+          adviceNotes: adviceNote.trim(),
+          nextFollowUpDate: nextVisitDate || null,
+          condition,
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const updated = saveDoctorVisitEntry({
+        id: `doc-visit-${Date.now()}`,
+        patientId: selectedId,
+        status: finalStatus,
+        condition,
+        observations: observations.trim(),
+        adviceNote: adviceNote.trim(),
+        nextVisitDate,
+        nextVisitReason: nextVisitReason.trim(),
+        remindAsha,
+        doctorName,
+        savedAt: new Date().toISOString(),
+      });
+      setDocState(updated);
+      setStatus(finalStatus);
+      showToast(
+        nextVisitDate
+          ? t('visitWs.savedWithDate', {
+              date: nextVisitDate,
+              defaultValue: `Visit saved to backend & ASHA follow-up task created for ${nextVisitDate}.`,
+            })
+          : t('visitWs.savedBackendToast', 'Doctor visit saved to backend and synced to ASHA timeline.')
+      );
+    } catch {
+      showToast(t('visitWs.saveError', 'Unable to save visit to backend (ensure signed in as DOCTOR and API is reachable).'));
+    }
   };
 
   const translateRuleReason = (key: string) => {
@@ -749,9 +774,21 @@ export function HandoverPage() {
 
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <span className="text-[11px]" style={{ color: 'var(--doc-text-secondary)' }}>
-                  {t('visitWs.localNote', 'Saved in this browser for live demo (no backend changes).')}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Visit type"
+                    value={visitType}
+                    onChange={(e) => setVisitType(e.target.value as 'CLINIC_VISIT' | 'TELECONSULT')}
+                    className="min-h-[38px] rounded-[9px] px-2.5 text-xs font-semibold"
+                    style={{ backgroundColor: 'var(--doc-surface)', border: '1.5px solid var(--doc-border)', color: 'var(--doc-text)' }}
+                  >
+                    <option value="CLINIC_VISIT">{t('visitWs.clinicVisit', 'Clinic visit')}</option>
+                    <option value="TELECONSULT">{t('visitWs.teleconsult', 'Teleconsult')}</option>
+                  </select>
+                  <span className="text-[11px]" style={{ color: 'var(--doc-text-secondary)' }}>
+                    {t('visitWs.backendNote', 'Saved to backend (DOCTOR_VISIT) and visible on ASHA timeline. No drug doses.')}
+                  </span>
+                </div>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"

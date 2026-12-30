@@ -552,15 +552,37 @@ export function PatientDetailPage() {
                   <p className="text-sm text-ink-secondary">{t('noEvents')}</p>
                 ) : (
                   <ul className="space-y-2">
-                    {schedule.pastVisits.map((v) => (
-                      <li key={v.id} className="rounded-control border border-border bg-surface p-3.5 text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-ink">{v.eventDate}</span>
-                          <span className="text-xs text-ink-secondary">{v.recordedBy}</span>
-                        </div>
-                        {v.notes && <p className="mt-1 text-ink-secondary">{v.notes}</p>}
-                      </li>
-                    ))}
+                    {schedule.pastVisits.map((v) => {
+                      const isDoctorVisit = v.type === 'DOCTOR_VISIT' || v.recordedByRole === 'DOCTOR';
+                      const advice = v.details?.adviceNotes ? String(v.details.adviceNotes) : '';
+                      const nextFu = v.details?.nextFollowUpDate ? String(v.details.nextFollowUpDate) : '';
+                      return (
+                        <li key={v.id} className="rounded-control border border-border bg-surface p-3.5 text-sm space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-ink">{v.eventDate}</span>
+                              {isDoctorVisit && (
+                                <span className="rounded-full border border-brand/40 bg-brand-tint px-2 py-0.5 text-[11px] font-bold text-brand">
+                                  Added by Dr. {v.recordedBy}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs text-ink-secondary">{v.recordedBy}</span>
+                          </div>
+                          {v.notes && <p className="text-ink-secondary">{v.notes}</p>}
+                          {advice && (
+                            <p className="text-xs text-ink">
+                              <strong>Advice:</strong> {advice}
+                            </p>
+                          )}
+                          {nextFu && (
+                            <p className="text-xs font-semibold text-brand">
+                              Next follow-up: {nextFu}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </Card>
@@ -610,7 +632,14 @@ export function PatientDetailPage() {
                       <Card key={ev.id} className="p-4 text-sm space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-heading font-bold text-ink">{t(`type_${ev.type}`, ev.type)}</span>
+                            <span className="font-heading font-bold text-ink">
+                              {ev.type === 'DOCTOR_VISIT' ? 'Doctor Visit' : t(`type_${ev.type}`, ev.type)}
+                            </span>
+                            {(ev.type === 'DOCTOR_VISIT' || ev.recordedByRole === 'DOCTOR') && (
+                              <span className="rounded-full border border-brand/40 bg-brand-tint px-2.5 py-0.5 text-xs font-bold text-brand">
+                                Added by Dr. {ev.recordedBy}
+                              </span>
+                            )}
                             {ev.severity !== null && ev.severity !== undefined && (
                               <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-medium text-ink">
                                 {t('severity')}: {ev.severity}/10

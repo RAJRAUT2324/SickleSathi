@@ -459,7 +459,9 @@ public class AshaController {
         int vacInterval = rules.getVaccineIntervalDays() > 0 ? rules.getVaccineIntervalDays() : 365;
 
         List<PatientEvent> visits = eventRepository.findByPatientIdOrderByEventDateDescEnteredAtDesc(id).stream()
-                .filter(e -> PatientEvent.TYPE_VISIT.equalsIgnoreCase(e.getType()) && e.getEventDate() != null)
+                .filter(e -> (PatientEvent.TYPE_VISIT.equalsIgnoreCase(e.getType())
+                        || PatientEvent.TYPE_DOCTOR_VISIT.equalsIgnoreCase(e.getType()))
+                        && e.getEventDate() != null)
                 .toList();
 
         // Monthly counts for last 12 months
@@ -507,6 +509,19 @@ public class AshaController {
             LocalDate cbcDue = p.getLastCbcDate() != null ? p.getLastCbcDate().plusDays(cbcInterval) : today;
             upcoming.add(buildScheduleItem("cbc_due", "Routine CBC check", cbcDue, today, cbcInterval));
         }
+
+        // Include doctor-scheduled follow-up dates from DOCTOR_VISIT events
+        visits.stream()
+                .filter(v -> PatientEvent.TYPE_DOCTOR_VISIT.equalsIgnoreCase(v.getType())
+                        && v.getDetails() != null && v.getDetails().get("nextFollowUpDate") != null)
+                .findFirst()
+                .ifPresent(dv -> {
+                    try {
+                        LocalDate docDue = LocalDate.parse(String.valueOf(dv.getDetails().get("nextFollowUpDate")));
+                        String docName = dv.getRecordedBy() != null ? dv.getRecordedBy() : "Doctor";
+                        upcoming.add(buildScheduleItem("doctor_followup", "Follow-up added by Dr. " + docName, docDue, today, visitInterval));
+                    } catch (Exception ignored) {}
+                });
 
         if (p.getVaccinations() != null) {
             int idx = 0;

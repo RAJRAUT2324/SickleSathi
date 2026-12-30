@@ -111,6 +111,8 @@ export interface PatientEvent {
   severity: number | null;
   missedDoseReason: string | null;
   recordedBy: string;
+  recordedByRole?: string;
+  source?: string;
   syncedFromOffline: boolean;
   clientEventId?: string;
   feverDays?: number | null;

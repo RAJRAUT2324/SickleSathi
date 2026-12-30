@@ -15,6 +15,7 @@ import { CommunityPage } from './pages/CommunityPage';
 import { IncentivesPage } from './pages/IncentivesPage';
 import { QueueInspectorPage } from './pages/QueueInspectorPage';
 import { LimitsPage } from './pages/LimitsPage';
+import { ProfilePage } from './pages/ProfilePage';
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const auth = getStoredAuth();
@@ -49,6 +50,7 @@ export default function App() {
           <Route path="incentives" element={<IncentivesPage />} />
           <Route path="queue" element={<QueueInspectorPage />} />
           <Route path="limits" element={<LimitsPage />} />
+          <Route path="profile" element={<ProfilePage />} />
           <Route path="more" element={<MorePage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
