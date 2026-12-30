@@ -514,13 +514,16 @@ public class RagClientService {
                     msg.setDisclaimer(String.valueOf(res.get("disclaimer")));
                 }
                 List<RiskSnapshot.Citation> citations = new ArrayList<>();
+                java.util.Set<String> seenChunkIds = new java.util.LinkedHashSet<>();
                 if (res.get("citations") instanceof List<?> rawList) {
                     for (Object item : rawList) {
                         if (item instanceof Map<?, ?> cm) {
+                            String chunkId = cm.get("chunkId") != null ? String.valueOf(cm.get("chunkId")).trim() : "";
+                            if (chunkId.isEmpty() || !seenChunkIds.add(chunkId)) continue;
                             Integer page = null;
                             if (cm.get("page") instanceof Number n) page = n.intValue();
                             citations.add(new RiskSnapshot.Citation(
-                                    cm.get("chunkId") != null ? String.valueOf(cm.get("chunkId")) : "",
+                                    chunkId,
                                     cm.get("source") != null ? String.valueOf(cm.get("source")) : "Clinical Guideline",
                                     page,
                                     cm.get("excerpt") != null ? String.valueOf(cm.get("excerpt")) : ""

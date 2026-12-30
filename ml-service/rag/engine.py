@@ -513,6 +513,35 @@ def _retrieve_for_query(query: str, patient_context: Dict[str, Any], top_k: int 
     return [dict(ch, score=round(sc, 4)) for sc, ch in scored[:top_k]]
 
 
+def validate_and_dedupe_citations(
+    raw_citations: List[Any],
+    valid_map: Dict[str, Dict[str, Any]],
+    max_count: int = 3,
+) -> List[Dict[str, Any]]:
+    """Keep only citations whose chunkId exists in the validated map, deduplicated by chunkId."""
+    safe: List[Dict[str, Any]] = []
+    seen = set()
+    for item in raw_citations or []:
+        cid = ""
+        if isinstance(item, dict):
+            cid = str(item.get("chunkId") or "").strip()
+        elif isinstance(item, str):
+            cid = item.strip()
+        if not cid or cid in seen or cid not in valid_map:
+            continue
+        src = valid_map[cid]
+        safe.append({
+            "chunkId": cid,
+            "source": src.get("source", "Clinical Guideline"),
+            "page": int(src.get("page", 1)),
+            "excerpt": _truncate_words(str(src.get("text", "")), 25),
+        })
+        seen.add(cid)
+        if len(safe) >= max_count:
+            break
+    return safe
+
+
 def answer_agent_question(payload: Dict[str, Any]) -> Dict[str, Any]:
     lang = _normalize_lang(payload.get("language"))
     question = str(payload.get("question") or "").strip()
@@ -525,17 +554,17 @@ def answer_agent_question(payload: Dict[str, Any]) -> Dict[str, Any]:
         if k.lower() not in {"name", "abha", "abhaid", "abha_id", "phone", "phcphone", "phc_phone", "village", "district", "syntheticid", "provisionalid"}
     }
 
+    all_chunks_map = {str(c.get("chunkId", "")): c for c in _load_local_chunks() if c.get("chunkId")}
     retrieved = _retrieve_for_query(question, safe_ctx, top_k=3)
-    valid_ids = {c["chunkId"]: c for c in retrieved}
-    citations = [
-        {
-            "chunkId": c["chunkId"],
-            "source": c.get("source", "Clinical Guideline"),
-            "page": int(c.get("page", 1)),
-            "excerpt": _truncate_words(str(c.get("text", "")), 25),
-        }
-        for c in retrieved[:3]
-    ]
+    valid_ids = {c["chunkId"]: c for c in retrieved if c.get("chunkId") in all_chunks_map}
+    citations = validate_and_dedupe_citations([c["chunkId"] for c in retrieved], valid_ids, max_count=3)
+
+    what_to_do_label = {"en": "What to do:", "mr": "काय करावे:", "hi": "क्या करें:"}[lang]
+    no_proof_msg = {
+        "en": "No guideline proof found.",
+        "mr": "मार्गदर्शक पुरावा आढळला नाही.",
+        "hi": "कोई गाइडलाइन प्रमाण नहीं मिला।",
+    }[lang]
 
     api_key, base_url, model = _resolve_llm_config()
     if api_key and base_url and model:
@@ -546,16 +575,15 @@ def answer_agent_question(payload: Dict[str, Any]) -> Dict[str, Any]:
         ) or "No matching guideline passages met the threshold."
 
         system_prompt = (
-            "You are SickleSathi's concise decision-support assistant for rural ASHA workers in Maharashtra. "
-            "Answer the EXACT question asked directly at a grade-6 reading level in MAX 3-4 short lines.\n"
+            "You are SickleSathi's decision-support assistant for rural ASHA workers in Maharashtra.\n"
             "STRICT RULES:\n"
             "1. Use ONLY the de-identified patient context and guideline passages.\n"
             "2. No diagnosis, no medicine names with doses, no treatment prescriptions, never change the rule-based risk level.\n"
-            "3. Format your `answer` cleanly as:\n"
-            "   Brief Answer: <1-2 plain sentences directly answering the question>\n"
-            "   Action to Do: <1-2 concrete steps for ASHA/family; if red flag or warning sign, call 108 and refer immediately>\n"
-            "4. Return strict JSON with keys: answer (string), citations (array of {chunkId, page}). Every chunkId must be verbatim from the passages.\n"
-            f"5. Write in {lang_name}."
+            "3. Answer in simple words (grade-6 reading level): 2 to 4 short sentences, followed by ONE line starting with "
+            f"'{what_to_do_label}' (if a red flag or warning sign exists, tell them to call 108 and refer immediately).\n"
+            "4. If no passage is relevant, return citations as [] and begin by noting that no guideline proof was found.\n"
+            "5. Return strict JSON with keys: answer (string), citations (array of {chunkId, page}). Every chunkId must be verbatim from the passages.\n"
+            f"6. Write ONLY in {lang_name}."
         )
         user_prompt = (
             f"QUESTION: {question}\n\n"
@@ -594,24 +622,14 @@ def answer_agent_question(payload: Dict[str, Any]) -> Dict[str, Any]:
             try:
                 parsed = json.loads(content)
                 ans = str(parsed.get("answer") or "").strip()
-                seen = set()
-                for item in parsed.get("citations") or []:
-                    if isinstance(item, dict):
-                        cid = str(item.get("chunkId") or "").strip()
-                        if cid in valid_ids and cid not in seen:
-                            src = valid_ids[cid]
-                            safe_cits.append({
-                                "chunkId": cid,
-                                "source": src.get("source", "Clinical Guideline"),
-                                "page": int(src.get("page", 1)),
-                                "excerpt": _truncate_words(str(src.get("text", "")), 25),
-                            })
-                            seen.add(cid)
+                safe_cits = validate_and_dedupe_citations(parsed.get("citations") or [], valid_ids, max_count=3)
             except Exception:
-                # If the LLM returned crisp plain text instead of strict JSON, still honor it + attach matched citations
+                # If the LLM returned plain text, only attach validated retrieved citations (never fake ones)
                 ans = content[:700]
                 safe_cits = citations
             if ans:
+                if not safe_cits and no_proof_msg.lower().rstrip(".") not in ans.lower():
+                    ans = f"{no_proof_msg} {ans}"
                 return {
                     "answer": ans,
                     "citations": safe_cits,
@@ -629,9 +647,21 @@ def answer_agent_question(payload: Dict[str, Any]) -> Dict[str, Any]:
     rf_reasons = safe_ctx.get("red_flag_reasons") or []
     if risk_lvl == "RED_FLAG":
         ans = {
-            "en": f"Current rule-based status is Refer Immediately ({', '.join(rf_reasons) if rf_reasons else 'warning sign'}). Call 108 or arrange urgent referral to the PHC right away. Track referral follow-up until reached.",
-            "mr": f"सध्याची नियम-आधारित स्थिती 'तात्काळ संदर्भित करा' आहे ({', '.join(rf_reasons) if rf_reasons else 'धोक्याचे लक्षण'}). त्वरित 108 वर कॉल करा किंवा PHC मध्ये संदर्भित करा आणि पाठपुरावा करा.",
-            "hi": f"वर्तमान नियम-आधारित स्थिति 'तुरंत रेफर करें' है ({', '.join(rf_reasons) if rf_reasons else 'चेतावनी संकेत'})। तुरंत 108 पर कॉल करें या PHC भेजें और पहुंचने तक फॉलो-अप करें।",
+            "en": (
+                f"Current rule-based status is Refer Immediately ({', '.join(rf_reasons) if rf_reasons else 'warning sign'}). "
+                "Warning signs in sickle cell disease can worsen quickly and need urgent clinic evaluation.\n"
+                "What to do: Call 108 or arrange immediate referral to the PHC and follow up until the patient reaches care."
+            ),
+            "mr": (
+                f"सध्याची नियम-आधारित स्थिती 'तात्काळ संदर्भित करा' आहे ({', '.join(rf_reasons) if rf_reasons else 'धोक्याचे लक्षण'}). "
+                "सिकल सेलमध्ये धोक्याची लक्षणे वेगाने वाढू शकतात आणि तातडीची तपासणी आवश्यक आहे.\n"
+                "काय करावे: त्वरित 108 वर कॉल करा किंवा PHC मध्ये पाठवा आणि रुग्ण पोहोचेपर्यंत पाठपुरावा करा."
+            ),
+            "hi": (
+                f"वर्तमान नियम-आधारित स्थिति 'तुरंत रेफर करें' है ({', '.join(rf_reasons) if rf_reasons else 'चेतावनी संकेत'})। "
+                "सिकल सेल में चेतावनी संकेत तेजी से बढ़ सकते हैं और तुरंत जाँच आवश्यक है।\n"
+                "क्या करें: तुरंत 108 पर कॉल करें या PHC रेफर करें और पहुँचने तक फॉलो-अप करें।"
+            ),
         }[lang]
     else:
         task_note = (
@@ -640,17 +670,25 @@ def answer_agent_question(payload: Dict[str, Any]) -> Dict[str, Any]:
             else (f" प्रलंबित कामे: {len(open_tasks)}." if lang == "mr" else f" लंबित कार्य: {len(open_tasks)}।")
         )
         ans = {
-            "en": f"Current rule-based risk level is {risk_lvl} (score {safe_ctx.get('risk_score', 0)}).{task_note} Focus on timely follow-up, hydration, and checking for any warning signs such as fever, chest pain, or breathlessness.",
-            "mr": f"सध्याची नियम-आधारित जोखीम पातळी {risk_lvl} आहे (गुण {safe_ctx.get('risk_score', 0)}).{task_note} वेळेवर भेट, पाणी पिणे आणि ताप, छातीत दुखणे किंवा धाप लागणे याकडे लक्ष ठेवा.",
-            "hi": f"वर्तमान नियम-आधारित जोखिम स्तर {risk_lvl} है (अंक {safe_ctx.get('risk_score', 0)})।{task_note} समय पर भेंट, पर्याप्त पानी और बुखार, सीने में दर्द या साँस फूलने जैसे संकेतों पर ध्यान दें।",
+            "en": (
+                f"Current rule-based risk level is {risk_lvl} (score {safe_ctx.get('risk_score', 0)}).{task_note} "
+                "Watch closely for fever, severe pain, chest pain, breathlessness, or sudden paleness.\n"
+                "What to do: Encourage drinking plenty of water, complete scheduled follow-up visits, and refer immediately if any warning sign appears."
+            ),
+            "mr": (
+                f"सध्याची नियम-आधारित जोखीम पातळी {risk_lvl} आहे (गुण {safe_ctx.get('risk_score', 0)}).{task_note} "
+                "ताप, तीव्र वेदना, छातीत दुखणे, धाप लागणे किंवा अचानक फिकटपणा याकडे लक्ष ठेवा.\n"
+                "काय करावे: भरपूर पाणी पिण्यास सांगा, नियोजित भेटी पूर्ण करा आणि कोणतेही धोक्याचे लक्षण दिसल्यास तात्काळ संदर्भित करा."
+            ),
+            "hi": (
+                f"वर्तमान नियम-आधारित जोखिम स्तर {risk_lvl} है (अंक {safe_ctx.get('risk_score', 0)})।{task_note} "
+                "बुखार, तेज दर्द, सीने में दर्द, साँस फूलने या अचानक पीलापन पर नजर रखें।\n"
+                "क्या करें: पर्याप्त पानी पीने की सलाह दें, तय फॉलो-अप पूरे करें और कोई भी चेतावनी संकेत दिखे तो तुरंत रेफर करें।"
+            ),
         }[lang]
 
     if not citations:
-        ans += {
-            "en": " No matching guideline passage met the similarity threshold.",
-            "mr": " कोणताही मार्गदर्शक संदर्भ जुळला नाही.",
-            "hi": " कोई मेल खाने वाला गाइडलाइन अंश नहीं मिला।",
-        }[lang]
+        ans = f"{no_proof_msg} {ans}"
 
     return {
         "answer": ans,

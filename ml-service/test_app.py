@@ -154,3 +154,37 @@ def test_predict_labels_shap_or_honest_fallback():
     if body["explanationSource"] == "global_feature_importance_fallback":
         assert "not per-patient shap" in body["explanationNote"].lower()
 
+
+def test_agent_citation_validation_and_dedupe():
+    from rag.engine import validate_and_dedupe_citations
+
+    valid_map = {
+        "chk_001": {"chunkId": "chk_001", "source": "NHLBI SCD 2014", "page": 12, "text": "one two three " * 12},
+        "chk_002": {"chunkId": "chk_002", "source": "NHLBI SCD 2014", "page": 15, "text": "short excerpt"},
+    }
+    res = validate_and_dedupe_citations(
+        [
+            {"chunkId": "chk_001"},
+            {"chunkId": "chk_001"},
+            {"chunkId": "chk_FAKE_999"},
+            {"chunkId": "chk_002"},
+        ],
+        valid_map,
+    )
+    ids = [c["chunkId"] for c in res]
+    assert ids == ["chk_001", "chk_002"]
+    assert all(len(c["excerpt"].split()) <= 25 for c in res)
+
+
+def test_agent_no_guideline_proof_found_fallback(monkeypatch):
+    from app import AgentAskRequest, agent_ask
+    import rag.engine as engine
+
+    monkeypatch.setattr(engine, "_retrieve_for_query", lambda *args, **kwargs: [])
+    monkeypatch.setenv("LLM_API_KEY", "")
+    res = agent_ask(AgentAskRequest(question="Unrelated astronomy question?", language="en", patient_context={"risk_level": "LOW"}))
+    assert res["citations"] == []
+    assert res["no_guideline_match"] is True
+    assert "no guideline proof found" in res["answer"].lower()
+    assert "what to do:" in res["answer"].lower()
+
