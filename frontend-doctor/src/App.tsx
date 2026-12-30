@@ -14,8 +14,6 @@ import { DoctorWorkspacePage } from '@/pages/DoctorWorkspacePage';
 import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
 import { AdminRegionsPage } from '@/pages/admin/AdminRegionsPage';
 import { AdminPatientsPage } from '@/pages/admin/AdminPatientsPage';
-import { AdminPredictionsPage } from '@/pages/admin/AdminPredictionsPage';
-import { AdminActionsPage } from '@/pages/admin/AdminActionsPage';
 import { AdminSuppliesPage } from '@/pages/admin/AdminSuppliesPage';
 import { AdminAshaAccessPage } from '@/pages/admin/AdminAshaAccessPage';
 
@@ -94,22 +92,6 @@ export function App() {
                 element={
                   <ProtectedRoute allowedRoles={['ADMIN']}>
                     <AdminPatientsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="admin/predictions"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminPredictionsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="admin/actions"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminActionsPage />
                   </ProtectedRoute>
                 }
               />

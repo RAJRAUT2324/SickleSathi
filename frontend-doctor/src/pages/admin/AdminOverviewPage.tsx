@@ -146,8 +146,8 @@ export function AdminOverviewPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <SyntheticPreviewBadge label={t('adminPortal.aggMaskBadge', 'Aggregates · <5 masked')} />
-          <Link to="/admin/predictions" className="doc-btn-primary text-xs sm:text-sm">
-            <span>{t('adminPortal.viewPredictions', 'View Predictions')}</span>
+          <Link to="/admin/regions" className="doc-btn-primary text-xs sm:text-sm">
+            <span>{t('adminPortal.viewRegions', 'View Regions')}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>

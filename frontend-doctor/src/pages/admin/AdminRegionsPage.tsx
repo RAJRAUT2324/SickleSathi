@@ -41,9 +41,6 @@ import {
 
 const DISEASE_FACTOR: Record<AdminDiseaseKey, number> = {
   SICKLE_CELL: 1,
-  MATERNAL: 0.42,
-  CHILD_NUTRITION: 0.36,
-  FEVER_OUTBREAK: 0.28,
 };
 
 export function AdminRegionsPage() {
@@ -276,9 +273,6 @@ export function AdminRegionsPage() {
           style={{ backgroundColor: 'var(--doc-bg)', border: '1.5px solid var(--doc-border)', color: 'var(--doc-text)' }}
         >
           <option value="SICKLE_CELL">{t('adminPortal.disSickle', 'Sickle Cell')}</option>
-          <option value="MATERNAL">{t('adminPortal.disMaternal', 'Maternal Health')}</option>
-          <option value="CHILD_NUTRITION">{t('adminPortal.disNutrition', 'Child Nutrition (MUAC)')}</option>
-          <option value="FEVER_OUTBREAK">{t('adminPortal.disFever', 'Fever / Outbreak')}</option>
         </select>
 
         <select

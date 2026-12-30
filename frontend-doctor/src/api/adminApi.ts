@@ -5,7 +5,6 @@ const ML_HEALTH_URL = (import.meta.env.VITE_ML_HEALTH_URL || 'http://127.0.0.1:8
 
 const SIM_OFFLINE_KEY = 'sicklesathi_sim_offline';
 const DEMO_PATIENTS_KEY = 'sicklesathi_admin_demo_patients_v3';
-const ACTIONS_KEY = 'sicklesathi_admin_actions_v3';
 
 export class AdminOfflineError extends Error {
   constructor(message = 'Offline mode active — showing cached or preview data where available.') {
@@ -33,8 +32,6 @@ export const MISSING_ADMIN_ENDPOINTS = {
   kpis: 'GET /api/admin/kpis (monthly registrations & population screening denominators)',
   regionMetrics: 'GET /api/admin/regions/metrics?district=&taluka=&phc=&village=&disease=&from=&to=',
   createPatient: 'POST /api/patients (register new patient directly from Admin portal)',
-  regionalPredictions: 'POST /api/admin/predictions/regions (regional forecast + SHAP reasons)',
-  actions: 'GET/POST/PATCH /api/admin/actions (public health officer action tracker CRUD)',
   supplyForecast: 'GET /api/admin/supplies/forecast (predicted demand per PHC item)',
 } as const;
 
@@ -178,42 +175,7 @@ export interface MlHealthStatus {
   reachable: boolean;
 }
 
-export type AdminDiseaseKey = 'SICKLE_CELL' | 'MATERNAL' | 'CHILD_NUTRITION' | 'FEVER_OUTBREAK';
-
-export interface RegionPrediction {
-  id: string;
-  region: string;
-  district: string;
-  disease: AdminDiseaseKey;
-  predictedCases: number;
-  timePeriod: string;
-  riskLevel: 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL';
-  confidencePct: number;
-  isLowConfidence: boolean;
-  isOutdated: boolean;
-  generatedAt: string;
-  modelVersion: string;
-  reasonsSource: 'outbreak_rule_engine' | 'synthetic_preview';
-  topReasons: string[];
-  suggestedActions: string[];
-  isSyntheticPreview: true;
-}
-
-export type ActionStatus = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED';
-
-export interface AdminActionTask {
-  id: string;
-  title: string;
-  region: string;
-  disease: AdminDiseaseKey;
-  owner: string;
-  dueDate: string;
-  status: ActionStatus;
-  sourcePredictionId?: string;
-  notes?: string;
-  createdAt: string;
-  updatedAt: string;
-}
+export type AdminDiseaseKey = 'SICKLE_CELL';
 
 export interface NewAdminPatientInput {
   name: string;
@@ -434,132 +396,4 @@ export function saveLocalDemoPatient(input: NewAdminPatientInput): AdminPatientR
   const updated = [row, ...existing];
   localStorage.setItem(DEMO_PATIENTS_KEY, JSON.stringify(updated));
   return row;
-}
-
-export function buildPreviewPredictions(
-  clusters: OutbreakCluster[],
-  districts: DistrictSummaryDto[],
-  mlHealth: MlHealthStatus
-): RegionPrediction[] {
-  const modelLabel = mlHealth.modelLoaded && mlHealth.modelVersion
-    ? `${mlHealth.modelVersion} (health only)`
-    : 'No regional ML endpoint connected';
-
-  const nowIso = new Date().toISOString();
-  const staleIso = new Date(Date.now() - 9 * 86400 * 1000).toISOString();
-
-  const items: RegionPrediction[] = clusters.map((c, idx) => ({
-    id: `pred-cluster-${c.id || idx}`,
-    region: `${c.villages.join(', ')}`,
-    district: c.district,
-    disease: 'FEVER_OUTBREAK',
-    predictedCases: Math.max(c.caseCount, Math.round(c.caseCount * 1.4)),
-    timePeriod: `Next 7 days (${c.windowHours}h cluster window)`,
-    riskLevel: c.caseCount >= 5 ? 'CRITICAL' : 'HIGH',
-    confidencePct: 68,
-    isLowConfidence: false,
-    isOutdated: false,
-    generatedAt: nowIso,
-    modelVersion: 'Rule-based outbreak detector (v2.0.0)',
-    reasonsSource: 'outbreak_rule_engine',
-    topReasons: [
-      `${c.caseCount} similar ${c.symptomGroup} cases within ${c.windowHours}h / ${c.radiusKm} km`,
-      c.ruleNote || 'Threshold exceeded from docs/rules.json',
-    ],
-    suggestedActions: [
-      'Schedule mobile fever screening camp in affected villages for officer review.',
-      'Verify ORS, paracetamol stock-outs, and referral transport readiness at local PHC.',
-      'Alert district epidemiologist to confirm or dismiss cluster signal.',
-    ],
-    isSyntheticPreview: true,
-  }));
-
-  const fallbackDistricts = districts.length > 0
-    ? districts.slice(0, 4)
-    : [
-        { district: 'Amravati', patients: 10, redFlags: 2, highRisk: 3, overdue: 4, villages: [] },
-        { district: 'Wardha', patients: 38, redFlags: 3, highRisk: 10, overdue: 18, villages: [] },
-        { district: 'Gadchiroli', patients: 34, redFlags: 2, highRisk: 9, overdue: 21, villages: [] },
-      ];
-
-  fallbackDistricts.forEach((d, idx) => {
-    const disease: AdminDiseaseKey =
-      idx % 3 === 0 ? 'SICKLE_CELL' : idx % 3 === 1 ? 'MATERNAL' : 'CHILD_NUTRITION';
-    const isOutdated = idx === 2;
-    const isLowConf = idx === 1 || d.patients < 15;
-    items.push({
-      id: `pred-prev-${d.district}-${disease}`,
-      region: `${d.district} District Aggregate`,
-      district: d.district,
-      disease,
-      predictedCases: Math.max(2, Math.round(d.highRisk * 0.6 + d.redFlags)),
-      timePeriod: 'Next 30 days (illustrative window)',
-      riskLevel: d.redFlags >= 3 ? 'HIGH' : d.highRisk >= 8 ? 'MODERATE' : 'LOW',
-      confidencePct: isLowConf ? 44 : 62,
-      isLowConfidence: isLowConf,
-      isOutdated,
-      generatedAt: isOutdated ? staleIso : nowIso,
-      modelVersion: modelLabel,
-      reasonsSource: 'synthetic_preview',
-      topReasons: [
-        `[Synthetic Preview] Regional ML endpoint pending (${MISSING_ADMIN_ENDPOINTS.regionalPredictions.split(' ')[1]})`,
-        `Based on current cohort aggregates: ${maskSmallCount(d.highRisk)} high-risk, ${maskSmallCount(d.overdue)} overdue`,
-      ],
-      suggestedActions:
-        disease === 'SICKLE_CELL'
-          ? [
-              'Plan proactive hydration and follow-up camp via ASHA supervisors.',
-              'Review Hydroxyurea and Blood O- buffer stock before peak heat weeks.',
-            ]
-          : disease === 'MATERNAL'
-          ? [
-              'Prioritize PHC BP screening drives for pregnant women with missed visits.',
-              'Confirm ambulance standby coverage between remote padas and rural hospital.',
-            ]
-          : [
-              'Organize MUAC follow-up camp with Anganwadi and ASHA workers.',
-              'Audit referral pathway capacity for Nutrition Rehabilitation Centers (NRC).',
-            ],
-      isSyntheticPreview: true,
-    });
-  });
-
-  return items;
-}
-
-export function loadAdminActions(): AdminActionTask[] {
-  try {
-    const raw = localStorage.getItem(ACTIONS_KEY);
-    return raw ? (JSON.parse(raw) as AdminActionTask[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveAdminActions(tasks: AdminActionTask[]): void {
-  localStorage.setItem(ACTIONS_KEY, JSON.stringify(tasks));
-}
-
-export function addAdminAction(
-  input: Omit<AdminActionTask, 'id' | 'createdAt' | 'updatedAt'>
-): AdminActionTask[] {
-  const now = new Date().toISOString();
-  const next: AdminActionTask = {
-    ...input,
-    id: `act-${Date.now()}`,
-    createdAt: now,
-    updatedAt: now,
-  };
-  const updated = [next, ...loadAdminActions()];
-  saveAdminActions(updated);
-  return updated;
-}
-
-export function updateAdminActionStatus(id: string, status: ActionStatus): AdminActionTask[] {
-  const now = new Date().toISOString();
-  const updated = loadAdminActions().map((t) =>
-    t.id === id ? { ...t, status, updatedAt: now } : t
-  );
-  saveAdminActions(updated);
-  return updated;
 }
