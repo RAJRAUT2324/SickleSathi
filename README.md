@@ -102,7 +102,7 @@ docker compose up --build
    - Review pre-consult summary & tele-triage queue, test dual-consent **Carrier Compatibility**, save a **Doctor Visit** (`CLINIC_VISIT` / `TELECONSULT`) and verify **`"Added by Dr. <name>"`** appears in ASHA Visits/History/Schedule.
    - Open **Alert Log** (`/alert-log`), click **Run Monitor Scan Now**, expand a de-identified dry-run email preview, and acknowledge it.
 5. **District Admin (`http://localhost:5174`, `admin1` → `/admin`):**
-   - Review **Overview, Regions, Patients, Supplies, ASHA Access, Alert Log**, export illustrative CSV, approve an ASHA incentive, and test **Device Revocation**.
+   - Review **Overview, Regions, Patients, ASHA Access, Alert Log**, register a synthetic patient to MongoDB (with duplicate check, consent capture, and Aadhaar rejection), export illustrative CSV, approve an ASHA incentive, and test **Device Revocation**.
 
 ## Clinical Safety & Limits
 See [LIMITATIONS.md](LIMITATIONS.md) and the in-app **More → Safety & Limits** page.

@@ -21,7 +21,9 @@ Error format: `{ "error": "ERROR_CODE", "message": "Human readable explanation" 
 - `GET /api/priority-list` (`ASHA`, `DOCTOR`, `ADMIN`) — Ranked patients (`RED_FLAG` first).
 - `GET /api/today-summary` (`ASHA`, `DOCTOR`, `ADMIN`) — Village KPI strip.
 - `GET /api/patients` / `GET /api/districts` — Paged search/filter with audited scope switching.
-- `POST /api/patients/check-duplicate` (`ASHA`, `PHC_NURSE`, `ADMIN`) — Devanagari-to-Latin fuzzy duplicate check (village + age ±1).
+- `POST /api/patients` (`ADMIN`, `DOCTOR`, `ASHA`) — Register a new patient directly in MongoDB (`patients`, `consents` for required `CARE_TRACKING` and optional `GENETIC_RESULTS`, optional new `households` record, initial risk snapshot & tasks via `EventService`, and `audit_logs` entry). `ASHA` is limited to her own village (`source="ASHA_ENTRY"`, otherwise `"ADMIN_ENTRY"`). Rejects 12-digit Aadhaar-like numbers in any field (`400 AADHAAR_NOT_ALLOWED`). Auto-generates `provisionalId` when blank.
+- `GET /api/users/asha?village=` (`ADMIN`, `DOCTOR`, `ASHA`) — List ASHA accounts optionally filtered by village for assignment dropdowns.
+- `POST /api/patients/check-duplicate` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Devanagari-to-Latin fuzzy duplicate check (village + age ±1).
 - `GET /api/patients/{id}` / `/timeline` / `/schedule` / `/risk-assessment?lang=en|mr|hi`
 - `GET /api/patients/{id}/pass` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Aarogya Pass payload (genotype included ONLY with `GENETIC_RESULTS` consent).
 - `GET /api/patients/{id}/preconsult` (`DOCTOR`, `PHC_NURSE`, `ADMIN`) — 5-second pre-consult card.
@@ -43,7 +45,7 @@ Error format: `{ "error": "ERROR_CODE", "message": "Human readable explanation" 
 - `GET /api/alerts` (`PHC_NURSE`, `DOCTOR`, `ADMIN`) — Sorted by severity then rule score.
 - `POST /api/alerts` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Creates alert + simulated SMS outbox entry when `channel=SMS_FALLBACK`.
 - `PATCH /api/alerts/{id}/acknowledge` (`PHC_NURSE`, `DOCTOR`, `ADMIN`) — Mark `ACKNOWLEDGED` or `RESOLVED`.
-- `GET /api/inventory` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Facility stock with `lowStock` flag.
+- `GET /api/inventory` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Facility stock with `lowStock` flag (used by PHC Nurse workspace & Smart Routing; Admin Supplies page and forecast preview removed).
 - `PATCH /api/inventory/{id}` (`PHC_NURSE`, `DOCTOR`, `ADMIN`) — Update quantity (audited).
 - `GET /api/inventory/route?item=&lat=&lng=` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Ranks facilities with stock `> 0` by distance from 2dsphere coordinates.
 - `GET /api/tele-consults`, `POST /api/tele-consults` (`<= 1 MB` per image ref), `PATCH /api/tele-consults/{id}/review` (`DOCTOR`).

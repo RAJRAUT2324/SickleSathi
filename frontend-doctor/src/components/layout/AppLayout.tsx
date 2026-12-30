@@ -43,8 +43,7 @@ const ROLE_TABS: Record<Exclude<UserRole, 'ASHA'>, NavTab[]> = {
   ADMIN: [
     { key: 'adm-overview', to: '/admin', labelKey: 'adminPortal.navOverview', fallback: 'Overview', isMatch: (p) => p === '/admin' },
     { key: 'adm-regions', to: '/admin/regions', labelKey: 'adminPortal.navRegions', fallback: 'Regions', isMatch: (p) => p === '/admin/regions' },
-    { key: 'adm-patients', to: '/admin/patients', labelKey: 'adminPortal.navPatients', fallback: 'Patients', isMatch: (p) => p === '/admin/patients' },
-    { key: 'adm-supplies', to: '/admin/supplies', labelKey: 'adminPortal.navSupplies', fallback: 'Supplies', isMatch: (p) => p === '/admin/supplies' },
+    { key: 'adm-patients', to: '/admin/patients', labelKey: 'adminPortal.navPatients', fallback: 'Patients', isMatch: (p) => p.startsWith('/admin/patients') },
     { key: 'adm-asha', to: '/admin/asha', labelKey: 'adminPortal.navAsha', fallback: 'ASHA Access', isMatch: (p) => p === '/admin/asha' },
     { key: 'adm-alert-log', to: '/alert-log', labelKey: 'tabs.alertLog', fallback: 'Alert Log', isMatch: (p) => p === '/alert-log' },
   ],

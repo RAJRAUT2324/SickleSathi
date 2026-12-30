@@ -163,7 +163,7 @@ public class PlatformV3Controller {
     public record DuplicateMatch(String id, String syntheticId, String name, String village, int age, double similarity) {}
 
     @PostMapping("/patients/check-duplicate")
-    @PreAuthorize("hasAnyRole('ASHA','PHC_NURSE','ADMIN')")
+    @PreAuthorize("hasAnyRole('ASHA','PHC_NURSE','DOCTOR','ADMIN')")
     public List<DuplicateMatch> checkDuplicate(@RequestBody DuplicateCheckRequest req) {
         if (req.name() == null || req.name().isBlank()) return List.of();
         String normQuery = NameNormalizer.normalize(req.name());

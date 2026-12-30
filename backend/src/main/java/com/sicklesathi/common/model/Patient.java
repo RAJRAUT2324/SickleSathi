@@ -78,6 +78,8 @@ public class Patient {
     private Instant clientUpdatedAt;
     private String assignedAshaId;
     private String familyUnitId; // mirrors householdId
+    private String phone;
+    private String source; // ADMIN_ENTRY | ASHA_ENTRY
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -139,4 +141,8 @@ public class Patient {
     public void setAssignedAshaId(String assignedAshaId) { this.assignedAshaId = assignedAshaId; }
     public String getFamilyUnitId() { return familyUnitId != null ? familyUnitId : householdId; }
     public void setFamilyUnitId(String familyUnitId) { this.familyUnitId = familyUnitId; }
+    public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
 }

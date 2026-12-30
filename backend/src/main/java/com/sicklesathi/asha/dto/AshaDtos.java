@@ -301,4 +301,67 @@ public class AshaDtos {
             boolean noGuidelineMatch,
             Instant createdAt
     ) {}
+
+    public record NewHouseholdInput(
+            String headName,
+            String village,
+            String district
+    ) {}
+
+    public record CreatePatientRequest(
+            @NotBlank(message = "Full name is required") String name,
+            @NotNull(message = "Age is required") @Min(value = 0, message = "Age must be between 0 and 120") @Max(value = 120, message = "Age must be between 0 and 120") Integer age,
+            @NotBlank(message = "Sex is required") String sex,
+            @NotBlank(message = "District is required") String district,
+            @NotBlank(message = "Village is required") String village,
+            String phone,
+            @NotBlank(message = "Genotype is required") String genotype,
+            Boolean onHydroxyurea,
+            Boolean isPregnant,
+            @Min(value = 0, message = "Prior crises cannot be negative") @Max(value = 50, message = "Prior crises seems invalid") Integer priorCrises12m,
+            LocalDate lastVisitDate,
+            String abhaId,
+            String provisionalId,
+            String householdId,
+            NewHouseholdInput newHousehold,
+            String assignedAsha,
+            String phc,
+            @NotNull(message = "Care-record consent confirmation is required") Boolean careConsentGranted,
+            Boolean geneticConsentGranted
+    ) {}
+
+    public record CreatePatientResponse(
+            String id,
+            String syntheticId,
+            String provisionalId,
+            String abhaId,
+            String name,
+            int age,
+            String sex,
+            String district,
+            String village,
+            String phc,
+            String householdId,
+            String assignedAsha,
+            String genotype,
+            boolean geneticConsentGranted,
+            boolean careConsentGranted,
+            boolean onHydroxyurea,
+            boolean isPregnant,
+            int priorCrises12m,
+            LocalDate lastVisitDate,
+            String source,
+            RiskSnapshot.Level riskLevel,
+            int riskScore,
+            int tasksCreated
+    ) {}
+
+    public record AshaUserOptionDto(
+            String id,
+            String username,
+            String name,
+            String village,
+            String district,
+            String phc
+    ) {}
 }

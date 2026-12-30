@@ -4,7 +4,6 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, ''
 const ML_HEALTH_URL = (import.meta.env.VITE_ML_HEALTH_URL || 'http://127.0.0.1:8000/health').replace(/\/$/, '');
 
 const SIM_OFFLINE_KEY = 'sicklesathi_sim_offline';
-const DEMO_PATIENTS_KEY = 'sicklesathi_admin_demo_patients_v3';
 
 export class AdminOfflineError extends Error {
   constructor(message = 'Offline mode active — showing cached or preview data where available.') {
@@ -31,8 +30,6 @@ export function maskSmallCount(value: number): string {
 export const MISSING_ADMIN_ENDPOINTS = {
   kpis: 'GET /api/admin/kpis (monthly registrations & population screening denominators)',
   regionMetrics: 'GET /api/admin/regions/metrics?district=&taluka=&phc=&village=&disease=&from=&to=',
-  createPatient: 'POST /api/patients (register new patient directly from Admin portal)',
-  supplyForecast: 'GET /api/admin/supplies/forecast (predicted demand per PHC item)',
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -162,17 +159,118 @@ export interface MlHealthStatus {
 
 export type AdminDiseaseKey = 'SICKLE_CELL';
 
-export interface NewAdminPatientInput {
+export interface HouseholdOption {
+  id: string;
+  village: string;
+  district?: string;
+  headName?: string;
+  members?: Array<{ name: string; relation?: string; age?: number; screeningStatus?: string }>;
+}
+
+export interface AshaUserOption {
+  id: string;
+  username: string;
+  name: string;
+  village?: string;
+  district?: string;
+  phc?: string;
+}
+
+export interface CreatePatientPayload {
   name: string;
   age: number;
   sex: 'F' | 'M' | 'O';
-  village: string;
-  phc: string;
   district: string;
-  phone: string;
-  condition: string;
-  screeningResult: string;
-  consentGranted: boolean;
+  village: string;
+  phone?: string;
+  genotype: 'SS' | 'SC' | 'Sbeta0' | 'Carrier' | 'Unknown';
+  onHydroxyurea: boolean;
+  isPregnant: boolean;
+  priorCrises12m: number;
+  lastVisitDate?: string;
+  abhaId?: string;
+  provisionalId?: string;
+  householdId?: string;
+  newHousehold?: {
+    headName: string;
+    village: string;
+    district: string;
+  };
+  assignedAsha?: string;
+  phc?: string;
+  careConsentGranted: boolean;
+  geneticConsentGranted: boolean;
+}
+
+export interface CreatePatientResponse {
+  id: string;
+  syntheticId: string;
+  provisionalId: string;
+  abhaId?: string | null;
+  name: string;
+  age: number;
+  sex: string;
+  district: string;
+  village: string;
+  phc?: string;
+  householdId?: string | null;
+  assignedAsha?: string | null;
+  genotype?: string | null;
+  geneticConsentGranted: boolean;
+  careConsentGranted: boolean;
+  onHydroxyurea: boolean;
+  isPregnant: boolean;
+  priorCrises12m: number;
+  lastVisitDate?: string | null;
+  source: string;
+  riskLevel: 'LOW' | 'MODERATE' | 'HIGH' | 'RED_FLAG';
+  riskScore: number;
+  tasksCreated: number;
+}
+
+export interface AdminPatientDetail {
+  id: string;
+  syntheticId: string;
+  name: string;
+  age: number;
+  sex: string;
+  village: string;
+  district: string;
+  phc?: string;
+  phcPhone?: string;
+  genotype?: string | null;
+  geneticConsentGranted: boolean;
+  onHydroxyurea: boolean;
+  isPregnant: boolean;
+  householdId?: string | null;
+  lastVisitDate?: string | null;
+  lastCbcDate?: string | null;
+  priorCrises12m: number;
+  abhaId?: string | null;
+  provisionalId?: string | null;
+  latestRisk?: {
+    level: 'LOW' | 'MODERATE' | 'HIGH' | 'RED_FLAG';
+    score: number;
+    summaryReason?: string;
+    redFlagReasons?: string[];
+  } | null;
+  tasks?: Array<{
+    id: string;
+    type: string;
+    title: string;
+    dueDate?: string;
+    status: string;
+    priority?: string;
+  }>;
+  consents?: Array<{
+    id: string;
+    purpose: string;
+    granted: boolean;
+    grantedAt?: string;
+    recordedBy?: string;
+  }>;
+  household?: HouseholdOption | null;
+  rulesDisclaimer?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -259,6 +357,27 @@ export const adminApi = {
     });
   },
 
+  async createPatient(payload: CreatePatientPayload): Promise<CreatePatientResponse> {
+    return adminFetch<CreatePatientResponse>(`/patients`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getPatientDetail(id: string): Promise<AdminPatientDetail> {
+    return adminFetch<AdminPatientDetail>(`/patients/${encodeURIComponent(id)}`);
+  },
+
+  async getHouseholds(village?: string): Promise<HouseholdOption[]> {
+    const qs = village ? `?village=${encodeURIComponent(village)}` : '';
+    return adminFetch<HouseholdOption[]>(`/households${qs}`);
+  },
+
+  async getAshaUsers(village?: string): Promise<AshaUserOption[]> {
+    const qs = village ? `?village=${encodeURIComponent(village)}` : '';
+    return adminFetch<AshaUserOption[]>(`/users/asha${qs}`);
+  },
+
   async getIncentives(): Promise<IncentiveRow[]> {
     return adminFetch<IncentiveRow[]>(`/incentives`);
   },
@@ -336,45 +455,3 @@ export const DISTRICT_COORDS: Record<string, { lat: number; lon: number; label: 
   Chandrapur: { lat: 19.9615, lon: 79.2961, label: 'Chandrapur' },
   Gadchiroli: { lat: 20.1809, lon: 80.0044, label: 'Gadchiroli' },
 };
-
-export function loadLocalDemoPatients(): AdminPatientRow[] {
-  try {
-    const raw = localStorage.getItem(DEMO_PATIENTS_KEY);
-    return raw ? (JSON.parse(raw) as AdminPatientRow[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveLocalDemoPatient(input: NewAdminPatientInput): AdminPatientRow {
-  const existing = loadLocalDemoPatients();
-  const nextSeq = String(existing.length + 1).padStart(3, '0');
-  const row: AdminPatientRow = {
-    id: `local-admin-${Date.now()}`,
-    syntheticId: `PREVIEW-${nextSeq}`,
-    name: input.name.trim(),
-    age: input.age,
-    sex: input.sex,
-    village: input.village.trim(),
-    phc: input.phc.trim(),
-    district: input.district,
-    phone: input.phone.trim(),
-    condition: input.condition,
-    screeningResult: input.screeningResult,
-    genotype: input.consentGranted && input.screeningResult !== 'Pending' ? input.screeningResult : null,
-    geneticConsentGranted: input.consentGranted,
-    onHydroxyurea: false,
-    isPregnant: input.condition === 'Maternal / Pregnancy',
-    overdue: false,
-    level: 'LOW',
-    score: 0,
-    reason: 'Added via Admin preview form (local browser only)',
-    openTaskCount: 0,
-    hasActiveReferral: false,
-    isSyntheticLocal: true,
-    lastVisitDate: new Date().toISOString().slice(0, 10),
-  };
-  const updated = [row, ...existing];
-  localStorage.setItem(DEMO_PATIENTS_KEY, JSON.stringify(updated));
-  return row;
-}

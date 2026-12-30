@@ -15,7 +15,7 @@ import { DoctorWorkspacePage } from '@/pages/DoctorWorkspacePage';
 import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
 import { AdminRegionsPage } from '@/pages/admin/AdminRegionsPage';
 import { AdminPatientsPage } from '@/pages/admin/AdminPatientsPage';
-import { AdminSuppliesPage } from '@/pages/admin/AdminSuppliesPage';
+import { AdminPatientDetailPage } from '@/pages/admin/AdminPatientDetailPage';
 import { AdminAshaAccessPage } from '@/pages/admin/AdminAshaAccessPage';
 
 const queryClient = new QueryClient({
@@ -97,10 +97,10 @@ export function App() {
                 }
               />
               <Route
-                path="admin/supplies"
+                path="admin/patients/:id"
                 element={
                   <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminSuppliesPage />
+                    <AdminPatientDetailPage />
                   </ProtectedRoute>
                 }
               />

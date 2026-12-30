@@ -2,6 +2,7 @@ package com.sicklesathi.asha.controller;
 
 import com.sicklesathi.asha.dto.AshaDtos;
 import com.sicklesathi.asha.service.EventService;
+import com.sicklesathi.asha.service.PatientRegistrationValidator;
 import com.sicklesathi.asha.service.ReferralService;
 import com.sicklesathi.common.exception.ApiException;
 import com.sicklesathi.common.model.*;
@@ -9,6 +10,7 @@ import com.sicklesathi.common.repository.*;
 import com.sicklesathi.common.security.AuthenticatedUser;
 import com.sicklesathi.common.service.AuditService;
 import com.sicklesathi.common.service.CounselingService;
+import com.sicklesathi.common.service.NameNormalizer;
 import com.sicklesathi.common.service.RagClientService;
 import com.sicklesathi.common.service.RulesLoader;
 import com.sicklesathi.common.service.WeatherService;
@@ -45,6 +47,7 @@ public class AshaController {
     private final RagClientService ragClientService;
     private final AgentMessageRepository agentMessageRepository;
     private final WeatherService weatherService;
+    private final UserRepository userRepository;
     private final boolean allowBroaderScope;
 
     public AshaController(
@@ -64,6 +67,7 @@ public class AshaController {
             RagClientService ragClientService,
             AgentMessageRepository agentMessageRepository,
             WeatherService weatherService,
+            UserRepository userRepository,
             @Value("${sicklesathi.asha.allow-broader-scope:true}") boolean allowBroaderScope
     ) {
         this.patientRepository = patientRepository;
@@ -82,6 +86,7 @@ public class AshaController {
         this.ragClientService = ragClientService;
         this.agentMessageRepository = agentMessageRepository;
         this.weatherService = weatherService;
+        this.userRepository = userRepository;
         this.allowBroaderScope = allowBroaderScope;
     }
 
@@ -169,6 +174,195 @@ public class AshaController {
                 .thenComparing(AshaDtos.PriorityListItem::name));
 
         return items;
+    }
+
+    @PostMapping("/patients")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR','ASHA')")
+    public AshaDtos.CreatePatientResponse createPatient(
+            @Valid @RequestBody AshaDtos.CreatePatientRequest req,
+            @AuthenticationPrincipal AuthenticatedUser actor
+    ) {
+        PatientRegistrationValidator.validate(req);
+
+        String district = req.district().trim();
+        String village = req.village().trim();
+
+        // ASHA workers are restricted to registering patients in their own village
+        boolean isAsha = actor != null && "ASHA".equals(actor.role());
+        if (isAsha && actor.village() != null && !actor.village().isBlank()
+                && !actor.village().trim().equalsIgnoreCase(village)) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "VILLAGE_SCOPE_DENIED",
+                    "ASHA users can only register patients in their assigned village (" + actor.village() + ")."
+            );
+        }
+
+        String sex = req.sex().trim().toUpperCase(Locale.ROOT);
+        String genotype = PatientRegistrationValidator.normalizeGenotype(req.genotype());
+        boolean geneticConsent = Boolean.TRUE.equals(req.geneticConsentGranted());
+        String source = isAsha ? "ASHA_ENTRY" : "ADMIN_ENTRY";
+
+        String syntheticId = generateNextSyntheticId();
+        String provisionalId = (req.provisionalId() != null && !req.provisionalId().isBlank())
+                ? req.provisionalId().trim()
+                : generateNextProvisionalId();
+        String abhaId = (req.abhaId() != null && !req.abhaId().isBlank()) ? req.abhaId().trim() : null;
+        String phone = (req.phone() != null && !req.phone().isBlank()) ? req.phone().trim() : null;
+        String assignedAsha = (req.assignedAsha() != null && !req.assignedAsha().isBlank())
+                ? req.assignedAsha().trim()
+                : (isAsha && actor != null ? actor.username() : null);
+
+        // Resolve or create household
+        String resolvedHouseholdId = null;
+        Household targetHousehold = null;
+        if (req.householdId() != null && !req.householdId().isBlank()) {
+            targetHousehold = householdRepository.findById(req.householdId().trim())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "HOUSEHOLD_NOT_FOUND", "Selected household not found."));
+            resolvedHouseholdId = targetHousehold.getId();
+        } else if (req.newHousehold() != null && req.newHousehold().headName() != null && !req.newHousehold().headName().isBlank()) {
+            Household hh = new Household();
+            hh.setHeadName(req.newHousehold().headName().trim());
+            hh.setVillage(req.newHousehold().village() != null && !req.newHousehold().village().isBlank()
+                    ? req.newHousehold().village().trim() : village);
+            hh.setDistrict(req.newHousehold().district() != null && !req.newHousehold().district().isBlank()
+                    ? req.newHousehold().district().trim() : district);
+            targetHousehold = householdRepository.save(hh);
+            resolvedHouseholdId = targetHousehold.getId();
+        }
+
+        Patient p = new Patient();
+        p.setSyntheticId(syntheticId);
+        p.setName(req.name().trim());
+        p.setAge(req.age());
+        p.setSex(sex);
+        p.setDistrict(district);
+        p.setVillage(village);
+        p.setPhc(req.phc() != null && !req.phc().isBlank() ? req.phc().trim() : village + " PHC");
+        p.setPhone(phone);
+        p.setGenotype(genotype);
+        p.setOnHydroxyurea(Boolean.TRUE.equals(req.onHydroxyurea()));
+        p.setPregnant(Boolean.TRUE.equals(req.isPregnant()));
+        p.setPriorCrises12m(req.priorCrises12m() != null ? req.priorCrises12m() : 0);
+        p.setLastVisitDate(req.lastVisitDate());
+        p.setAbhaId(abhaId);
+        p.setProvisionalId(provisionalId);
+        p.setHouseholdId(resolvedHouseholdId);
+        p.setFamilyUnitId(resolvedHouseholdId);
+        p.setAssignedAsha(assignedAsha);
+        p.setPhoneticKey(NameNormalizer.phoneticKey(req.name()));
+        p.setSource(source);
+        p.setSyncVersion(1L);
+        p.setClientUpdatedAt(Instant.now());
+
+        Patient saved = patientRepository.save(p);
+
+        // Link newly registered patient into the household members list
+        if (targetHousehold != null) {
+            Household.Member member = new Household.Member(
+                    "M-" + saved.getSyntheticId(),
+                    saved.getName(),
+                    "Registered Patient",
+                    saved.getAge(),
+                    saved.getSex(),
+                    "Unknown".equals(genotype) ? "PENDING" : "SCREENED",
+                    saved.getId(),
+                    false
+            );
+            List<Household.Member> members = targetHousehold.getMembers() != null
+                    ? new ArrayList<>(targetHousehold.getMembers()) : new ArrayList<>();
+            members.add(member);
+            targetHousehold.setMembers(members);
+            householdRepository.save(targetHousehold);
+        }
+
+        // Save both consent records (required CARE_TRACKING + optional GENETIC_RESULTS)
+        String recordedBy = actor != null ? actor.username() : "system";
+        Instant now = Instant.now();
+
+        Consent careConsent = new Consent();
+        careConsent.setPatientId(saved.getId());
+        careConsent.setPurpose("CARE_TRACKING");
+        careConsent.setGranted(true);
+        careConsent.setGrantedAt(now);
+        careConsent.setRecordedBy(recordedBy);
+        consentRepository.save(careConsent);
+
+        Consent geneticConsentDoc = new Consent();
+        geneticConsentDoc.setPatientId(saved.getId());
+        geneticConsentDoc.setPurpose("GENETIC_RESULTS");
+        geneticConsentDoc.setGranted(geneticConsent);
+        geneticConsentDoc.setGrantedAt(now);
+        geneticConsentDoc.setRecordedBy(recordedBy);
+        consentRepository.save(geneticConsentDoc);
+
+        // Create initial risk snapshot and tasks through existing EventService
+        RiskSnapshot snapshot = eventService.recomputeRiskAndTasks(
+                saved,
+                actor != null ? actor.userId() : "system",
+                recordedBy
+        );
+        int tasksCreated = taskRepository.findByPatientIdOrderByDueDateAsc(saved.getId()).size();
+
+        auditService.log(
+                actor != null ? actor.userId() : "system",
+                "CREATE_PATIENT",
+                "patients",
+                saved.getId(),
+                "syntheticId=" + saved.getSyntheticId()
+                        + ", source=" + source
+                        + ", village=" + saved.getVillage()
+                        + ", district=" + saved.getDistrict()
+                        + ", careConsent=true, geneticConsent=" + geneticConsent
+        );
+
+        return new AshaDtos.CreatePatientResponse(
+                saved.getId(),
+                saved.getSyntheticId(),
+                saved.getProvisionalId(),
+                saved.getAbhaId(),
+                saved.getName(),
+                saved.getAge(),
+                saved.getSex(),
+                saved.getDistrict(),
+                saved.getVillage(),
+                saved.getPhc(),
+                saved.getHouseholdId(),
+                saved.getAssignedAsha(),
+                geneticConsent ? saved.getGenotype() : null,
+                geneticConsent,
+                true,
+                saved.isOnHydroxyurea(),
+                saved.isPregnant(),
+                saved.getPriorCrises12m(),
+                saved.getLastVisitDate(),
+                saved.getSource(),
+                snapshot != null ? snapshot.getLevel() : RiskSnapshot.Level.LOW,
+                snapshot != null ? snapshot.getScore() : 0,
+                tasksCreated
+        );
+    }
+
+    @GetMapping("/users/asha")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR','ASHA')")
+    public List<AshaDtos.AshaUserOptionDto> listAshaUsers(
+            @RequestParam(required = false) String village,
+            @AuthenticationPrincipal AuthenticatedUser actor
+    ) {
+        List<User> users;
+        if (village != null && !village.isBlank() && !"ALL".equalsIgnoreCase(village)) {
+            users = userRepository.findByRoleAndVillageIgnoreCase(User.Role.ASHA, village.trim());
+        } else if (actor != null && "ASHA".equals(actor.role()) && actor.village() != null && !actor.village().isBlank()) {
+            users = userRepository.findByRoleAndVillageIgnoreCase(User.Role.ASHA, actor.village());
+        } else {
+            users = userRepository.findByRole(User.Role.ASHA);
+        }
+        return users.stream()
+                .map(u -> new AshaDtos.AshaUserOptionDto(
+                        u.getId(), u.getUsername(), u.getName(), u.getVillage(), u.getDistrict(), u.getPhc()
+                ))
+                .toList();
     }
 
     @GetMapping("/patients/{id}")
@@ -831,7 +1025,7 @@ public class AshaController {
     }
 
     @GetMapping("/households")
-    @PreAuthorize("hasAnyRole('ASHA','ADMIN')")
+    @PreAuthorize("hasAnyRole('ASHA','DOCTOR','ADMIN')")
     public List<Household> getHouseholds(
             @RequestParam(required = false) String village,
             @AuthenticationPrincipal AuthenticatedUser actor
@@ -847,7 +1041,7 @@ public class AshaController {
 
     @PostMapping("/households")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ASHA','ADMIN')")
+    @PreAuthorize("hasAnyRole('ASHA','DOCTOR','ADMIN')")
     public Household createHousehold(
             @RequestBody Household household,
             @AuthenticationPrincipal AuthenticatedUser actor
@@ -984,6 +1178,30 @@ public class AshaController {
 
     private boolean containsIgnoreCase(String value, String needle) {
         return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
+    }
+
+    private String generateNextSyntheticId() {
+        int maxNum = 0;
+        for (Patient existing : patientRepository.findAll()) {
+            String sid = existing.getSyntheticId();
+            if (sid != null && sid.startsWith("SYN-")) {
+                try {
+                    maxNum = Math.max(maxNum, Integer.parseInt(sid.substring(4)));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        String candidate = String.format("SYN-%03d", maxNum + 1);
+        while (patientRepository.findBySyntheticId(candidate).isPresent()) {
+            maxNum++;
+            candidate = String.format("SYN-%03d", maxNum + 1);
+        }
+        return candidate;
+    }
+
+    private String generateNextProvisionalId() {
+        int seq = 1000 + (int) patientRepository.count() + 1;
+        String suffix = Long.toString(System.currentTimeMillis() % 10000);
+        return String.format("PROV-%d-%s", seq, suffix);
     }
 
     private AshaDtos.UpcomingScheduleItem buildScheduleItem(String key, String title, LocalDate dueDate, LocalDate today, int intervalDays) {
