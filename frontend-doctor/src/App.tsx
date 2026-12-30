@@ -9,6 +9,7 @@ import { AnalyticsPage } from '@/pages/AnalyticsPage';
 import { RulesPage } from '@/pages/RulesPage';
 import { ReferralsPage } from '@/pages/ReferralsPage';
 import { HandoverPage } from '@/pages/HandoverPage';
+import { AlertLogPage } from '@/pages/AlertLogPage';
 import { PhcWorkspacePage } from '@/pages/PhcWorkspacePage';
 import { DoctorWorkspacePage } from '@/pages/DoctorWorkspacePage';
 import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
@@ -148,6 +149,14 @@ export function App() {
                 element={
                   <ProtectedRoute allowedRoles={['DOCTOR', 'PHC_NURSE']}>
                     <HandoverPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="alert-log"
+                element={
+                  <ProtectedRoute allowedRoles={['DOCTOR', 'PHC_NURSE', 'ADMIN']}>
+                    <AlertLogPage />
                   </ProtectedRoute>
                 }
               />

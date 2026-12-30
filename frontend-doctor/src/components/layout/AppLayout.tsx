@@ -30,6 +30,7 @@ const ROLE_TABS: Record<Exclude<UserRole, 'ASHA'>, NavTab[]> = {
     { key: 'phc-inventory', to: '/phc?tab=inventory', labelKey: 'tabs.inventoryRouting', fallback: 'Inventory & Routing', isMatch: (p, s) => p === '/phc' && s.includes('tab=inventory') },
     { key: 'phc-conflicts', to: '/phc?tab=conflicts', labelKey: 'tabs.syncConflicts', fallback: 'Sync Conflicts', isMatch: (p, s) => p === '/phc' && s.includes('tab=conflicts') },
     { key: 'phc-referrals', to: '/referrals', labelKey: 'tabs.referrals', fallback: 'Referrals', isMatch: (p) => p === '/referrals' || p === '/handover' },
+    { key: 'phc-alert-log', to: '/alert-log', labelKey: 'tabs.alertLog', fallback: 'Alert Log', isMatch: (p) => p === '/alert-log' },
   ],
   // Rules tab completely removed for Doctor role; plain language labels used everywhere
   DOCTOR: [
@@ -37,6 +38,7 @@ const ROLE_TABS: Record<Exclude<UserRole, 'ASHA'>, NavTab[]> = {
     { key: 'doc-requests', to: '/doctor?tab=triage', labelKey: 'tabs.waitingRequests', fallback: 'Waiting Requests', isMatch: (p, s) => p === '/doctor' && !s.includes('tab=counseling') },
     { key: 'doc-patients', to: '/handover', labelKey: 'tabs.patientsSummary', fallback: 'Patients & Summary', isMatch: (p) => p === '/handover' || p === '/referrals' },
     { key: 'doc-counseling', to: '/doctor?tab=counseling', labelKey: 'tabs.carrierCounseling', fallback: 'Carrier Counseling', isMatch: (p, s) => p === '/doctor' && s.includes('tab=counseling') },
+    { key: 'doc-alert-log', to: '/alert-log', labelKey: 'tabs.alertLog', fallback: 'Alert Log', isMatch: (p) => p === '/alert-log' },
   ],
   ADMIN: [
     { key: 'adm-overview', to: '/admin', labelKey: 'adminPortal.navOverview', fallback: 'Overview', isMatch: (p) => p === '/admin' },
@@ -44,6 +46,7 @@ const ROLE_TABS: Record<Exclude<UserRole, 'ASHA'>, NavTab[]> = {
     { key: 'adm-patients', to: '/admin/patients', labelKey: 'adminPortal.navPatients', fallback: 'Patients', isMatch: (p) => p === '/admin/patients' },
     { key: 'adm-supplies', to: '/admin/supplies', labelKey: 'adminPortal.navSupplies', fallback: 'Supplies', isMatch: (p) => p === '/admin/supplies' },
     { key: 'adm-asha', to: '/admin/asha', labelKey: 'adminPortal.navAsha', fallback: 'ASHA Access', isMatch: (p) => p === '/admin/asha' },
+    { key: 'adm-alert-log', to: '/alert-log', labelKey: 'tabs.alertLog', fallback: 'Alert Log', isMatch: (p) => p === '/alert-log' },
   ],
 };
 

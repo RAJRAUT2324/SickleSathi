@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRightLeft, Award, Calculator, ChevronRight, LogOut, MessageCircle, ShieldAlert, UserCircle, Users, WifiOff, PlusCircle } from 'lucide-react';
+import { ArrowRightLeft, Award, Bell, Calculator, ChevronRight, LogOut, MessageCircle, ShieldAlert, UserCircle, Users, WifiOff, PlusCircle } from 'lucide-react';
 import { clearAuth, getStoredAuth } from '../lib/api';
 import { Card } from '../components/ui';
 
@@ -11,6 +11,7 @@ export function MorePage() {
 
   const items = [
     { to: '/profile', title: t('navProfile', 'Profile'), desc: t('profileDesc', 'Contact info, password, language & monthly summary'), icon: UserCircle },
+    { to: '/notifications', title: t('navNotifications', 'Alerts & Notifications'), desc: t('notificationsDesc', 'De-identified monitoring alerts & acknowledge'), icon: Bell },
     { to: '/events/new', title: t('navAddEvent'), desc: t('addEventTitle'), icon: PlusCircle },
     { to: '/referrals', title: t('navReferrals'), desc: t('referralsTitle'), icon: ArrowRightLeft },
     { to: '/households', title: t('navHouseholds'), desc: t('householdsTitle'), icon: Users },
