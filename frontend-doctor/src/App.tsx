@@ -11,7 +11,13 @@ import { ReferralsPage } from '@/pages/ReferralsPage';
 import { HandoverPage } from '@/pages/HandoverPage';
 import { PhcWorkspacePage } from '@/pages/PhcWorkspacePage';
 import { DoctorWorkspacePage } from '@/pages/DoctorWorkspacePage';
-import { AdminWorkspacePage } from '@/pages/AdminWorkspacePage';
+import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
+import { AdminRegionsPage } from '@/pages/admin/AdminRegionsPage';
+import { AdminPatientsPage } from '@/pages/admin/AdminPatientsPage';
+import { AdminPredictionsPage } from '@/pages/admin/AdminPredictionsPage';
+import { AdminActionsPage } from '@/pages/admin/AdminActionsPage';
+import { AdminSuppliesPage } from '@/pages/admin/AdminSuppliesPage';
+import { AdminAshaAccessPage } from '@/pages/admin/AdminAshaAccessPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -54,7 +60,7 @@ export function App() {
               <Route
                 path="phc"
                 element={
-                  <ProtectedRoute allowedRoles={['PHC_NURSE', 'DOCTOR', 'ADMIN']}>
+                  <ProtectedRoute allowedRoles={['PHC_NURSE']}>
                     <PhcWorkspacePage />
                   </ProtectedRoute>
                 }
@@ -71,7 +77,63 @@ export function App() {
                 path="admin"
                 element={
                   <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminWorkspacePage />
+                    <AdminOverviewPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="admin/regions"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <AdminRegionsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="admin/patients"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <AdminPatientsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="admin/predictions"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <AdminPredictionsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="admin/actions"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <AdminActionsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="admin/supplies"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <AdminSuppliesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="admin/asha"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <AdminAshaAccessPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="admin/*"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <Navigate to="/admin" replace />
                   </ProtectedRoute>
                 }
               />

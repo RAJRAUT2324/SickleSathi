@@ -4,31 +4,234 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Explicit Peace & Safety fallback tokens for Doctor / Clinical Portal */
+:root {
+  --doc-bg: #f8fafc;
+  --doc-surface: #ffffff;
+  --doc-tint: #f0fdfa;
+  --doc-border: #cbd5e1;
+  --doc-border-soft: #e2e8f0;
+  --doc-text: #1e293b;
+  --doc-text-secondary: #475569;
+  --doc-primary: #0f766e;
+  --doc-primary-hover: #115e59;
+  --doc-primary-tint: #f0fdfa;
+  --doc-primary-soft: #ccfbf1;
+  --doc-safety: #b91c1c;
+  --doc-safety-bg: #fef2f2;
+  --doc-safety-border: #fecaca;
+  --doc-amber: #b45309;
+  --doc-amber-bg: #fffbeb;
+  --doc-amber-border: #fde68a;
+
+  /* Override shared design tokens so Tailwind utilities align with Peace & Safety */
+  --ss-bg: #f8fafc;
+  --ss-surface: #f0fdfa;
+  --ss-border: #cbd5e1;
+  --ss-text: #1e293b;
+  --ss-text-secondary: #475569;
+  --ss-brand: #0f766e;
+  --ss-brand-hover: #115e59;
+  --ss-brand-tint: #f0fdfa;
+  --ss-risk-redflag: #b91c1c;
+  --ss-risk-redflag-bg: #fef2f2;
+  --ss-risk-redflag-border: #fecaca;
+  --ss-risk-high: #b45309;
+  --ss-risk-high-bg: #fffbeb;
+  --ss-risk-high-border: #fde68a;
+  --ss-risk-moderate: #b45309;
+  --ss-risk-moderate-bg: #fffbeb;
+  --ss-risk-moderate-border: #fde68a;
+  --ss-risk-low: #0f766e;
+  --ss-risk-low-bg: #f0fdfa;
+  --ss-risk-low-border: #99f6e4;
+}
+
+/* OLED Field Mode */
+[data-theme='oled'] {
+  --doc-bg: #000000;
+  --doc-surface: #0b0b0e;
+  --doc-tint: #091d1b;
+  --doc-border: #2a2a32;
+  --doc-border-soft: #1f1f26;
+  --doc-text: #f9fafb;
+  --doc-text-secondary: #a1a1aa;
+  --doc-primary: #14b8a6;
+  --doc-primary-hover: #2dd4bf;
+  --doc-primary-tint: #0a2623;
+  --doc-primary-soft: #115e59;
+  --doc-safety: #ff4d4f;
+  --doc-safety-bg: #2a0a0d;
+  --doc-safety-border: #991b1b;
+  --doc-amber: #fbbf24;
+  --doc-amber-bg: #241a04;
+  --doc-amber-border: #92400e;
+
+  --ss-bg: #000000;
+  --ss-surface: #0b0b0e;
+  --ss-border: #2a2a32;
+  --ss-text: #f9fafb;
+  --ss-text-secondary: #a1a1aa;
+  --ss-brand: #14b8a6;
+  --ss-brand-hover: #2dd4bf;
+  --ss-brand-tint: #0a2623;
+}
+
 @layer base {
   html {
     font-size: 16px;
     font-family: var(--ss-font-body);
+    overflow-x: hidden;
   }
 
   body {
-    background-color: var(--ss-bg);
-    color: var(--ss-text);
+    background-color: var(--doc-bg);
+    color: var(--doc-text);
     line-height: 1.5;
     min-height: 100vh;
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--ss-font-heading);
-    color: var(--ss-text);
+    color: var(--doc-text);
   }
 
   *:focus-visible {
-    outline: 2px solid var(--ss-brand);
+    outline: 2px solid var(--doc-primary);
     outline-offset: 2px;
   }
 }
 
-/* Print-optimized one-page handover styles */
+.doc-header {
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid #cbd5e1;
+}
+[data-theme='oled'] .doc-header {
+  background-color: rgba(0, 0, 0, 0.92);
+  border-bottom-color: #2a2a32;
+}
+
+.doc-card {
+  background-color: var(--doc-surface);
+  border: 1.5px solid var(--doc-border);
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.doc-lift {
+  transition: transform 170ms ease, border-color 170ms ease, box-shadow 170ms ease;
+}
+.doc-lift:hover {
+  transform: translateY(-2px);
+  border-color: var(--doc-primary);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.doc-btn-primary {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 9px;
+  background-color: #0f766e !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  padding: 0 1rem;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+.doc-btn-primary:hover {
+  background-color: #115e59 !important;
+}
+.doc-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Subtle animations */
+@keyframes docFadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.doc-fade-up { animation: docFadeUp 0.4s ease-out both; }
+
+@keyframes docPulse {
+  0% { transform: scale(1); opacity: 0.7; }
+  75% { transform: scale(2.2); opacity: 0; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+.doc-pulse-dot {
+  position: relative;
+  display: inline-flex;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+}
+.doc-pulse-dot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: currentColor;
+  animation: docPulse 2.4s ease-out infinite;
+}
+.doc-pulse-dot::after {
+  content: '';
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: currentColor;
+}
+
+/* Split-screen Login Animations */
+@keyframes cdAuthFadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes cdEkgDraw {
+  0% { stroke-dashoffset: 320; }
+  70% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -320; }
+}
+@keyframes cdRadarPulse {
+  0% { transform: scale(0.9); opacity: 0.7; }
+  75% { transform: scale(2.1); opacity: 0; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+@keyframes cdBarBounce {
+  0%, 100% { transform: scaleY(0.75); }
+  50% { transform: scaleY(1); }
+}
+.cd-auth-fade { animation: cdAuthFadeUp 0.45s ease-out both; }
+.cd-ekg-line { stroke-dasharray: 320; animation: cdEkgDraw 3.2s linear infinite; }
+.cd-radar-pulse { transform-origin: center; animation: cdRadarPulse 2.6s ease-out infinite; }
+.cd-bar-anim { transform-origin: bottom center; animation: cdBarBounce 2.2s ease-in-out infinite; }
+.cd-grid-blue {
+  background-image: radial-gradient(rgba(29, 78, 216, 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.cd-grid-slate {
+  background-image: radial-gradient(rgba(51, 65, 85, 0.16) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-fade-up, .doc-pulse-dot::before, .cd-auth-fade, .cd-ekg-line, .cd-radar-pulse, .cd-bar-anim {
+    animation: none !important;
+  }
+  .doc-lift {
+    transition: none !important;
+  }
+  .doc-lift:hover {
+    transform: none !important;
+  }
+}
+
+/* Hospital-grade Print Visit Summary Layout */
 @media print {
   @page {
     size: A4 portrait;
@@ -37,9 +240,9 @@
 
   body {
     background: #ffffff !important;
-    color: #000000 !important;
+    color: #0f172a !important;
     font-size: 11px !important;
-    line-height: 1.35 !important;
+    line-height: 1.4 !important;
   }
 
   .no-print {
@@ -62,21 +265,6 @@
   .print-avoid-break {
     break-inside: avoid;
     page-break-inside: avoid;
-  }
-
-  .print-compact-grid {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px !important;
-  }
-
-  table {
-    font-size: 10px !important;
-  }
-
-  th,
-  td {
-    padding: 4px 6px !important;
   }
 }
 

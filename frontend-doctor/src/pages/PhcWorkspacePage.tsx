@@ -1,7 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, MapPin, Package, Phone, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  MapPin,
+  Package,
+  Phone,
+  RefreshCw,
+  ShieldAlert,
+} from 'lucide-react';
 import { getAuthToken } from '@/lib/api';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
@@ -54,17 +74,25 @@ interface SyncConflict {
 
 function authHeaders(): HeadersInit {
   const token = getAuthToken();
-  return token ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+  return token
+    ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+    : { 'Content-Type': 'application/json' };
 }
 
 export function PhcWorkspacePage() {
+  const { t } = useTranslation();
+  const [searchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const activeTab: 'alerts' | 'inventory' | 'conflicts' =
+    rawTab === 'inventory' ? 'inventory' : rawTab === 'conflicts' ? 'conflicts' : 'alerts';
+
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [inventory, setInventory] = useState<InventoryRow[]>([]);
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
   const [routeItem, setRouteItem] = useState('Anti-Snake Venom');
   const [routed, setRouted] = useState<RoutedFacility[]>([]);
   const [draftQty, setDraftQty] = useState<Record<string, number>>({});
-  const [msg, setMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const loadAll = async () => {
     try {
@@ -77,16 +105,17 @@ export function PhcWorkspacePage() {
       if (iRes.ok) setInventory(await iRes.json());
       if (cRes.ok) setConflicts(await cRes.json());
     } catch {
-      setMsg('Unable to reach live API — verify backend is running.');
+      setToast(t('phcWs.loadError', 'Unable to reach live API.'));
     }
   };
 
   const runRouting = async (item: string) => {
     setRouteItem(item);
     try {
-      const res = await fetch(`${API_BASE}/inventory/route?item=${encodeURIComponent(item)}&lat=20.7453&lng=78.6022`, {
-        headers: authHeaders(),
-      });
+      const res = await fetch(
+        `${API_BASE}/inventory/route?item=${encodeURIComponent(item)}&lat=20.7453&lng=78.6022`,
+        { headers: authHeaders() }
+      );
       if (res.ok) setRouted(await res.json());
     } catch {
       setRouted([]);
@@ -94,8 +123,9 @@ export function PhcWorkspacePage() {
   };
 
   useEffect(() => {
-    loadAll();
-    runRouting('Anti-Snake Venom');
+    void loadAll();
+    void runRouting('Anti-Snake Venom');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const acknowledge = async (id: string, status: 'ACKNOWLEDGED' | 'RESOLVED') => {
@@ -105,8 +135,8 @@ export function PhcWorkspacePage() {
       body: JSON.stringify({ status }),
     });
     if (res.ok) {
-      setMsg(`Alert marked ${status}.`);
-      loadAll();
+      setToast(t('phcWs.alertUpdated', 'Alert marked {{status}}.', { status }));
+      void loadAll();
     }
   };
 
@@ -117,8 +147,8 @@ export function PhcWorkspacePage() {
       body: JSON.stringify({ quantity: qty }),
     });
     if (res.ok) {
-      setMsg('Inventory quantity updated.');
-      loadAll();
+      setToast(t('phcWs.stockSaved', 'Inventory quantity updated.'));
+      void loadAll();
     }
   };
 
@@ -129,248 +159,268 @@ export function PhcWorkspacePage() {
       body: JSON.stringify({ keep }),
     });
     if (res.ok) {
-      setMsg(`Conflict resolved (kept ${keep}).`);
-      loadAll();
+      setToast(t('phcWs.conflictResolved', 'Conflict resolved (kept {{keep}}).', { keep }));
+      void loadAll();
     }
   };
 
   const openConflicts = conflicts.filter((c) => c.resolution === 'PENDING_REVIEW');
+  const redCount = alerts.filter((a) => a.severity === 'RED' && a.status !== 'RESOLVED').length;
+  const lowCount = inventory.filter((r) => r.lowStock).length;
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="ss-heading-accent font-heading text-2xl sm:text-[28px] font-bold text-ink">
-            PHC Nurse Triage &amp; Inventory
+          <h1 className="ss-heading-accent font-heading text-2xl font-bold text-ink">
+            {activeTab === 'inventory'
+              ? t('phcWs.inventoryTitle', 'Inventory & Smart Routing')
+              : activeTab === 'conflicts'
+              ? t('phcWs.conflictsTitle', 'Offline Sync Conflicts')
+              : t('phcWs.alertsTitle', 'PHC Red-Alert Queue')}
           </h1>
           <p className="mt-2 text-sm text-ink-secondary">
-            Incoming red alerts, live facility stock, 2dsphere smart routing, and offline conflict review.
+            {activeTab === 'inventory'
+              ? t('phcWs.inventorySub', 'Manage PHC stock levels and route urgent cases to nearest stocked facility.')
+              : activeTab === 'conflicts'
+              ? t('phcWs.conflictsSub', 'Clinically critical offline edits (genotype, pregnancy, consent) require nurse review.')
+              : t('phcWs.alertsSub', 'Incoming red and amber alerts sorted by severity and rule score.')}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={loadAll}
-          className="ss-transition inline-flex min-h-[40px] items-center gap-2 rounded-control border border-border bg-white px-3 text-sm font-semibold hover:bg-surface"
-        >
+
+        <Button variant="outline" size="sm" onClick={() => void loadAll()}>
           <RefreshCw className="h-4 w-4" />
-          Refresh
-        </button>
+          {t('phcWs.refresh', 'Refresh')}
+        </Button>
       </div>
 
-      {msg && (
-        <div className="rounded-card border border-border bg-white px-4 py-3 text-sm font-medium text-ink">
-          {msg}
+      {/* Compact PHC KPI Summary Strip */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Card className="p-4 border-l-4 border-l-brand">
+          <p className="text-xs font-bold uppercase tracking-wide text-ink-secondary">{t('phcWs.kpiRed', 'Open Red Alerts')}</p>
+          <p className="mt-1 font-heading text-3xl font-bold text-risk-redflag">{redCount}</p>
+        </Card>
+        <Card className="p-4 border-l-4 border-l-risk-moderate">
+          <p className="text-xs font-bold uppercase tracking-wide text-ink-secondary">{t('phcWs.kpiLow', 'Low / Out-of-Stock Items')}</p>
+          <p className="mt-1 font-heading text-3xl font-bold text-ink">{lowCount}</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-ink-secondary">{t('phcWs.kpiConflicts', 'Conflicts Pending Review')}</p>
+          <p className="mt-1 font-heading text-3xl font-bold text-ink">{openConflicts.length}</p>
+        </Card>
+      </div>
+
+      {toast && (
+        <div className="flex items-center gap-2 rounded-card border border-risk-low-border bg-risk-low-bg px-4 py-3 text-sm font-medium text-risk-low">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{toast}</span>
         </div>
       )}
 
-      {/* 1. Red-Alert Queue */}
-      <section className="space-y-3">
-        <h2 className="font-heading text-lg font-bold text-ink flex items-center gap-2">
-          <ShieldAlert className="h-5 w-5 text-brand" />
-          Incoming Alert Queue ({alerts.length})
-        </h2>
+      {/* TAB 1: Alert Queue */}
+      {activeTab === 'alerts' && (
         <div className="space-y-3">
           {alerts.length === 0 ? (
-            <div className="rounded-card border border-border bg-white p-6 text-sm text-ink-secondary">
-              No active alerts in queue.
-            </div>
+            <Card className="p-8 text-center text-sm text-ink-secondary">
+              {t('phcWs.noAlerts', 'No active alerts in queue.')}
+            </Card>
           ) : (
             alerts.map((a) => (
-              <div
+              <Card
                 key={a.id}
-                className={`rounded-card border p-4 bg-white shadow-card flex flex-wrap items-start justify-between gap-4 ${
-                  a.severity === 'RED' ? 'border-risk-redflag-border' : 'border-border'
+                className={`p-4 flex flex-wrap items-start justify-between gap-4 ${
+                  a.severity === 'RED' ? 'border-l-4 border-l-risk-redflag' : 'border-l-4 border-l-risk-moderate'
                 }`}
               >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                        a.severity === 'RED'
-                          ? 'bg-risk-redflag-bg text-risk-redflag'
-                          : 'bg-risk-moderate-bg text-risk-moderate'
-                      }`}
-                    >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant={a.severity === 'RED' ? 'redFlag' : 'moderate'}>
+                      <ShieldAlert className="h-3 w-3" />
                       {a.severity}
-                    </span>
-                    <span className="text-xs font-semibold text-ink-secondary uppercase">{a.pathway}</span>
-                    <span className="rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-semibold">
-                      {a.channel}
-                    </span>
-                    <span className="text-xs text-ink-secondary">{a.status}</span>
+                    </Badge>
+                    <Badge variant="outline">{a.pathway.replace(/_/g, ' ')}</Badge>
+                    <Badge variant="default">{a.channel}</Badge>
+                    <span className="text-xs font-semibold text-ink-secondary">{a.status}</span>
                   </div>
                   <p className="text-sm font-semibold text-ink">
-                    {a.reasons?.length ? a.reasons.join(' · ') : 'Escalated warning sign'}
+                    {a.reasons?.length ? a.reasons.join(' · ') : t('phcWs.defaultReason', 'Escalated warning sign')}
                   </p>
                   {a.smsPayload && (
                     <p className="font-mono text-[11px] text-ink-secondary break-all">SMS: {a.smsPayload}</p>
                   )}
                 </div>
+
                 <div className="flex flex-wrap gap-2 shrink-0">
-                  <Link
-                    to={`/handover?patientId=${encodeURIComponent(a.patientId)}`}
-                    className="inline-flex min-h-[38px] items-center rounded-control border border-border bg-surface px-3 text-xs font-semibold text-ink"
-                  >
-                    Handover
-                  </Link>
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={`/handover?patientId=${encodeURIComponent(a.patientId)}`}>
+                      {t('overview.handoverLink', 'Handover')}
+                    </Link>
+                  </Button>
                   {a.status === 'OPEN' && (
-                    <button
-                      type="button"
-                      onClick={() => acknowledge(a.id, 'ACKNOWLEDGED')}
-                      className="inline-flex min-h-[38px] items-center rounded-control bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-hover"
-                    >
-                      Acknowledge
-                    </button>
+                    <Button size="sm" onClick={() => void acknowledge(a.id, 'ACKNOWLEDGED')}>
+                      {t('phcWs.ack', 'Acknowledge')}
+                    </Button>
                   )}
                   {a.status !== 'RESOLVED' && (
-                    <button
-                      type="button"
-                      onClick={() => acknowledge(a.id, 'RESOLVED')}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-brand px-3 text-xs font-semibold text-brand"
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="border-brand/50 text-brand"
+                      onClick={() => void acknowledge(a.id, 'RESOLVED')}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      Resolve
-                    </button>
+                      {t('phcWs.resolve', 'Resolve')}
+                    </Button>
                   )}
                 </div>
-              </div>
+              </Card>
             ))
           )}
         </div>
-      </section>
+      )}
 
-      {/* 2. Smart Routing (2dsphere distance) */}
-      <section className="rounded-card border border-border bg-white p-5 shadow-card space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-heading text-lg font-bold text-ink flex items-center gap-2">
-            <MapPin className="h-5 w-5 text-brand" />
-            Smart Routing (Stock &gt; 0, Nearest Facility)
-          </h2>
-          <select
-            value={routeItem}
-            onChange={(e) => runRouting(e.target.value)}
-            className="min-h-[38px] rounded-control border border-border bg-white px-3 text-sm"
-          >
-            {['Anti-Snake Venom', 'Blood O-', 'Blood O+', 'Oxygen cylinders', 'Hydroxyurea stock', 'IFA tablets', 'ORS packets'].map((it) => (
-              <option key={it} value={it}>{it}</option>
-            ))}
-          </select>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {routed.slice(0, 6).map((f) => (
-            <div key={f.facilityId} className="rounded-control border border-border bg-surface p-3.5 space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold text-sm text-ink truncate">{f.name}</p>
-                <span className="rounded-full bg-risk-low-bg px-2 py-0.5 text-xs font-bold text-risk-low shrink-0">
-                  {f.distanceKm} km
-                </span>
-              </div>
-              <p className="text-xs text-ink-secondary">{f.district} · {f.quantity} {f.unit}</p>
-              <a href={`tel:${f.phone}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand">
-                <Phone className="h-3.5 w-3.5" />
-                {f.phone}
-              </a>
+      {/* TAB 2: Inventory & 2dsphere Routing */}
+      {activeTab === 'inventory' && (
+        <div className="space-y-5">
+          <Card className="p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-heading text-lg font-bold text-ink flex items-center gap-2">
+                <MapPin className="h-5 w-5 text-brand" />
+                {t('phcWs.routingTitle', 'Smart Routing (Stock > 0, Nearest First)')}
+              </h2>
+              <select
+                value={routeItem}
+                onChange={(e) => void runRouting(e.target.value)}
+                className="h-9 rounded-control border border-border bg-surface px-3 text-sm text-ink"
+              >
+                {[
+                  'Anti-Snake Venom',
+                  'Blood O-',
+                  'Blood O+',
+                  'Oxygen cylinders',
+                  'Hydroxyurea stock',
+                  'IFA tablets',
+                  'ORS packets',
+                ].map((it) => (
+                  <option key={it} value={it}>
+                    {it}
+                  </option>
+                ))}
+              </select>
             </div>
-          ))}
-        </div>
-        <p className="text-[11px] text-ink-secondary">
-          Illustrative village-centroid coordinates used for distance ranking.
-        </p>
-      </section>
-
-      {/* 3. Live Facility Inventory */}
-      <section className="rounded-card border border-border bg-white shadow-card overflow-hidden">
-        <div className="px-5 py-4 border-b border-border flex items-center gap-2">
-          <Package className="h-5 w-5 text-brand" />
-          <h2 className="font-heading text-lg font-bold text-ink">Live Inventory Tracker</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-surface text-xs uppercase text-ink-secondary">
-              <tr>
-                <th className="px-4 py-3">Facility</th>
-                <th className="px-4 py-3">Item</th>
-                <th className="px-4 py-3">Quantity</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Update</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {inventory.slice(0, 20).map((row) => {
-                const currentDraft = draftQty[row.id] ?? row.quantity;
-                return (
-                  <tr key={row.id} className={row.lowStock ? 'bg-risk-redflag-bg/40' : ''}>
-                    <td className="px-4 py-2.5 font-medium">{row.facilityName}</td>
-                    <td className="px-4 py-2.5">{row.itemName}</td>
-                    <td className="px-4 py-2.5 font-semibold">{row.quantity} {row.unit}</td>
-                    <td className="px-4 py-2.5">
-                      {row.lowStock ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-risk-redflag-bg px-2 py-0.5 text-xs font-bold text-risk-redflag">
-                          <AlertTriangle className="h-3 w-3" /> Low / Out
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-risk-low-bg px-2 py-0.5 text-xs font-semibold text-risk-low">OK</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          min={0}
-                          value={currentDraft}
-                          onChange={(e) => setDraftQty((d) => ({ ...d, [row.id]: Number(e.target.value) }))}
-                          className="w-20 rounded-control border border-border px-2 py-1 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => saveStock(row.id, currentDraft)}
-                          className="rounded-control border border-brand px-2.5 py-1 text-xs font-semibold text-brand hover:bg-brand-tint"
-                        >
-                          Save
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* 4. Offline Sync Conflicts (Clinically Critical Fields) */}
-      {openConflicts.length > 0 && (
-        <section className="rounded-card border border-risk-moderate-border bg-white p-5 space-y-3 shadow-card">
-          <h2 className="font-heading text-lg font-bold text-ink">
-            Offline Sync Conflicts Pending Nurse Review ({openConflicts.length})
-          </h2>
-          {openConflicts.map((c) => (
-            <div key={c.id} className="rounded-control border border-border bg-surface p-3 flex flex-wrap items-center justify-between gap-3 text-sm">
-              <div>
-                <p className="font-semibold text-ink">Field: {c.field} (patient {c.entityId})</p>
-                <p className="text-xs text-ink-secondary">
-                  Server: <strong>{String(c.serverValue)}</strong> vs Client: <strong>{String(c.clientValue)}</strong>
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => resolveConflict(c.id, 'server')}
-                  className="rounded-control border border-border bg-white px-3 py-1.5 text-xs font-semibold"
-                >
-                  Keep Server
-                </button>
-                <button
-                  type="button"
-                  onClick={() => resolveConflict(c.id, 'client')}
-                  className="rounded-control bg-brand px-3 py-1.5 text-xs font-semibold text-white"
-                >
-                  Accept Client
-                </button>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {routed.slice(0, 6).map((f) => (
+                <div key={f.facilityId} className="rounded-control border border-border bg-surface p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-sm text-ink truncate">{f.name}</p>
+                    <Badge variant="low">{f.distanceKm} km</Badge>
+                  </div>
+                  <p className="text-xs text-ink-secondary">
+                    {f.district} · {f.quantity} {f.unit}
+                  </p>
+                  <a href={`tel:${f.phone}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
+                    <Phone className="h-3.5 w-3.5" />
+                    {f.phone}
+                  </a>
+                </div>
+              ))}
             </div>
-          ))}
-        </section>
+            <p className="text-[11px] text-ink-secondary">
+              {t('phcWs.coordsNote', 'Illustrative village-centroid coordinates used for distance ranking.')}
+            </p>
+          </Card>
+
+          <Card className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-border flex items-center gap-2">
+              <Package className="h-5 w-5 text-brand" />
+              <h2 className="font-heading text-lg font-bold text-ink">
+                {t('phcWs.stockTableTitle', 'Live Facility Stock')}
+              </h2>
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('phcWs.colFacility', 'Facility')}</TableHead>
+                  <TableHead>{t('phcWs.colItem', 'Item')}</TableHead>
+                  <TableHead>{t('phcWs.colQty', 'Quantity')}</TableHead>
+                  <TableHead>{t('adminWs.colStatus', 'Status')}</TableHead>
+                  <TableHead className="text-right">{t('phcWs.colUpdate', 'Update')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {inventory.slice(0, 24).map((row) => {
+                  const val = draftQty[row.id] ?? row.quantity;
+                  return (
+                    <TableRow key={row.id} className={row.lowStock ? 'bg-risk-redflag-bg/40' : ''}>
+                      <TableCell className="font-semibold">{row.facilityName}</TableCell>
+                      <TableCell>{row.itemName}</TableCell>
+                      <TableCell className="font-semibold">
+                        {row.quantity} {row.unit}
+                      </TableCell>
+                      <TableCell>
+                        {row.lowStock ? (
+                          <Badge variant="redFlag">
+                            <AlertTriangle className="h-3 w-3" />
+                            {t('phcWs.lowStock', 'Low / Out')}
+                          </Badge>
+                        ) : (
+                          <Badge variant="low">OK</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={0}
+                            value={val}
+                            onChange={(e) => setDraftQty((d) => ({ ...d, [row.id]: Number(e.target.value) }))}
+                            className="w-20 rounded-control border border-border bg-white px-2 py-1 text-xs text-ink"
+                          />
+                          <Button variant="outline" size="sm" onClick={() => void saveStock(row.id, val)}>
+                            {t('phcWs.save', 'Save')}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 3: Sync Conflicts */}
+      {activeTab === 'conflicts' && (
+        <div className="space-y-3">
+          {openConflicts.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-ink-secondary">
+              {t('phcWs.noConflicts', 'No offline sync conflicts awaiting review.')}
+            </Card>
+          ) : (
+            openConflicts.map((c) => (
+              <Card key={c.id} className="p-4 flex flex-wrap items-center justify-between gap-4 border-l-4 border-l-risk-moderate">
+                <div>
+                  <p className="font-heading font-bold text-ink">
+                    {c.field} · <span className="text-xs font-mono text-ink-secondary">{c.entityId}</span>
+                  </p>
+                  <p className="mt-1 text-xs text-ink-secondary">
+                    Server: <strong className="text-ink">{String(c.serverValue)}</strong> vs Client:{' '}
+                    <strong className="text-ink">{String(c.clientValue)}</strong>
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => void resolveConflict(c.id, 'server')}>
+                    {t('phcWs.keepServer', 'Keep Server')}
+                  </Button>
+                  <Button size="sm" onClick={() => void resolveConflict(c.id, 'client')}>
+                    {t('phcWs.acceptClient', 'Accept Client')}
+                  </Button>
+                </div>
+              </Card>
+            ))
+          )}
+        </div>
       )}
     </div>
   );

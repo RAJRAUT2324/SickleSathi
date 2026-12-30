@@ -66,7 +66,7 @@ export default {
         card: '0 1px 3px rgba(17, 24, 39, 0.05), 0 1px 2px rgba(17, 24, 39, 0.03)',
       },
       maxWidth: {
-        content: '1200px',
+        content: '1360px',
       },
       fontSize: {
         base: ['1rem', { lineHeight: '1.5' }],

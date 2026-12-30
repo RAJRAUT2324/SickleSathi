@@ -20,24 +20,32 @@ export function LanguageToggle() {
 
   return (
     <div
-      className="flex items-center rounded-control border border-border bg-surface p-0.5"
+      className="flex items-center rounded-[9px] p-0.5"
+      style={{
+        backgroundColor: 'var(--doc-surface)',
+        border: '1.5px solid var(--doc-border)',
+      }}
       role="group"
       aria-label="Language"
     >
-      {OPTIONS.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          onClick={() => handleChange(opt.value)}
-          className={`ss-transition min-h-[34px] rounded-[6px] px-2.5 text-sm font-medium leading-snug whitespace-nowrap ${
-            active === opt.value
-              ? 'bg-brand text-white'
-              : 'text-ink-secondary hover:text-ink'
-          }`}
-        >
-          {opt.label}
-        </button>
-      ))}
+      {OPTIONS.map((opt) => {
+        const isActive = active === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => handleChange(opt.value)}
+            style={{
+              backgroundColor: isActive ? '#0F766E' : 'transparent',
+              color: isActive ? '#FFFFFF' : 'var(--doc-text-secondary)',
+              minHeight: '30px',
+            }}
+            className="rounded-[6px] px-2 text-xs font-bold leading-snug whitespace-nowrap transition-colors"
+          >
+            {opt.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
