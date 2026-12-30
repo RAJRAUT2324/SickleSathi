@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, Menu, Moon, Plane, Sun, WifiOff, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { homeRouteForRole, useAuth } from '@/lib/auth';
+import { homeRouteForRole, loginRouteForPortal, useAuth } from '@/lib/auth';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import type { UserRole } from '@/types/contract';
 
@@ -45,7 +45,7 @@ const ROLE_TABS: Record<Exclude<UserRole, 'ASHA'>, NavTab[]> = {
     { key: 'adm-regions', to: '/admin/regions', labelKey: 'adminPortal.navRegions', fallback: 'Regions', isMatch: (p) => p === '/admin/regions' },
     { key: 'adm-patients', to: '/admin/patients', labelKey: 'adminPortal.navPatients', fallback: 'Patients', isMatch: (p) => p.startsWith('/admin/patients') },
     { key: 'adm-asha', to: '/admin/asha', labelKey: 'adminPortal.navAsha', fallback: 'ASHA Access', isMatch: (p) => p === '/admin/asha' },
-    { key: 'adm-alert-log', to: '/alert-log', labelKey: 'tabs.alertLog', fallback: 'Alert Log', isMatch: (p) => p === '/alert-log' },
+    { key: 'adm-alert-log', to: '/admin/alert-log', labelKey: 'tabs.alertLog', fallback: 'Alert Log', isMatch: (p) => p === '/admin/alert-log' },
   ],
 };
 
@@ -60,7 +60,7 @@ const SIM_OFFLINE_KEY = 'sicklesathi_sim_offline';
 
 export function AppLayout() {
   const { t } = useTranslation();
-  const { user, logout } = useAuth();
+  const { portal, user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -101,8 +101,8 @@ export function AppLayout() {
   };
 
   const handleLogout = () => {
-    logout();
-    navigate('/login');
+    logout(portal);
+    navigate(loginRouteForPortal(portal));
   };
 
   return (
@@ -111,7 +111,7 @@ export function AppLayout() {
       <header className="no-print doc-header sticky top-0 z-40">
         <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2.5 shrink-0">
-            <NavLink to={user ? homeRouteForRole(user.role) : '/'} className="flex items-center gap-2 shrink-0">
+            <NavLink to={portal === 'admin' ? '/admin' : user ? homeRouteForRole(user.role) : '/'} className="flex items-center gap-2 shrink-0">
               <PeaceBrandMark size={30} />
               <span className="font-heading text-base sm:text-lg font-bold tracking-tight whitespace-nowrap" style={{ color: 'var(--doc-text)' }}>
                 {t('app.name')}

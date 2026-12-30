@@ -1,6 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AuthProvider, homeRouteForRole, useAuth } from '@/lib/auth';
+import { AuthProvider, homeRouteForRole, loginRouteForPortal, useAuth } from '@/lib/auth';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute';
 import { LoginPage } from '@/pages/LoginPage';
@@ -29,21 +29,44 @@ const queryClient = new QueryClient({
 });
 
 function DefaultRedirect() {
-  const { user } = useAuth();
-  return <Navigate to={user ? homeRouteForRole(user.role) : '/login'} replace />;
+  const { portal, user } = useAuth();
+  return <Navigate to={user ? homeRouteForRole(user.role) : loginRouteForPortal(portal)} replace />;
 }
 
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
+      <BrowserRouter>
+        <AuthProvider>
           <Routes>
-            <Route path="/login" element={<LoginPage />} />
+            {/* Strictly separated login pages for Clinical (Doctor/PHC) vs District Admin */}
+            <Route path="/login" element={<LoginPage mode="clinical" />} />
+            <Route path="/admin/login" element={<LoginPage mode="admin" />} />
+
+            {/* Dedicated District Admin portal (isolated session & routes under /admin/*) */}
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute portal="admin" allowedRoles={['ADMIN']}>
+                  <AppLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<AdminOverviewPage />} />
+              <Route path="regions" element={<AdminRegionsPage />} />
+              <Route path="patients" element={<AdminPatientsPage />} />
+              <Route path="patients/:id" element={<AdminPatientDetailPage />} />
+              <Route path="asha" element={<AdminAshaAccessPage />} />
+              <Route path="alert-log" element={<AlertLogPage />} />
+              <Route path="analytics" element={<AnalyticsPage />} />
+              <Route path="*" element={<Navigate to="/admin" replace />} />
+            </Route>
+
+            {/* Dedicated Doctor & PHC Nurse portal */}
             <Route
               path="/"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute portal="clinical" allowedRoles={['DOCTOR', 'PHC_NURSE']}>
                   <AppLayout />
                 </ProtectedRoute>
               }
@@ -51,7 +74,7 @@ export function App() {
               <Route
                 index
                 element={
-                  <ProtectedRoute allowedRoles={['DOCTOR']}>
+                  <ProtectedRoute portal="clinical" allowedRoles={['DOCTOR']}>
                     <OverviewPage />
                   </ProtectedRoute>
                 }
@@ -59,7 +82,7 @@ export function App() {
               <Route
                 path="phc"
                 element={
-                  <ProtectedRoute allowedRoles={['PHC_NURSE']}>
+                  <ProtectedRoute portal="clinical" allowedRoles={['PHC_NURSE']}>
                     <PhcWorkspacePage />
                   </ProtectedRoute>
                 }
@@ -67,63 +90,15 @@ export function App() {
               <Route
                 path="doctor"
                 element={
-                  <ProtectedRoute allowedRoles={['DOCTOR']}>
+                  <ProtectedRoute portal="clinical" allowedRoles={['DOCTOR']}>
                     <DoctorWorkspacePage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="admin"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminOverviewPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="admin/regions"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminRegionsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="admin/patients"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminPatientsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="admin/patients/:id"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminPatientDetailPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="admin/asha"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminAshaAccessPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="admin/*"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <Navigate to="/admin" replace />
                   </ProtectedRoute>
                 }
               />
               <Route
                 path="analytics"
                 element={
-                  <ProtectedRoute allowedRoles={['DOCTOR', 'ADMIN']}>
+                  <ProtectedRoute portal="clinical" allowedRoles={['DOCTOR']}>
                     <AnalyticsPage />
                   </ProtectedRoute>
                 }
@@ -131,7 +106,7 @@ export function App() {
               <Route
                 path="rules"
                 element={
-                  <ProtectedRoute allowedRoles={['DOCTOR']}>
+                  <ProtectedRoute portal="clinical" allowedRoles={['DOCTOR']}>
                     <RulesPage />
                   </ProtectedRoute>
                 }
@@ -139,7 +114,7 @@ export function App() {
               <Route
                 path="referrals"
                 element={
-                  <ProtectedRoute allowedRoles={['DOCTOR', 'PHC_NURSE']}>
+                  <ProtectedRoute portal="clinical" allowedRoles={['DOCTOR', 'PHC_NURSE']}>
                     <ReferralsPage />
                   </ProtectedRoute>
                 }
@@ -147,7 +122,7 @@ export function App() {
               <Route
                 path="handover"
                 element={
-                  <ProtectedRoute allowedRoles={['DOCTOR', 'PHC_NURSE']}>
+                  <ProtectedRoute portal="clinical" allowedRoles={['DOCTOR', 'PHC_NURSE']}>
                     <HandoverPage />
                   </ProtectedRoute>
                 }
@@ -155,16 +130,17 @@ export function App() {
               <Route
                 path="alert-log"
                 element={
-                  <ProtectedRoute allowedRoles={['DOCTOR', 'PHC_NURSE', 'ADMIN']}>
+                  <ProtectedRoute portal="clinical" allowedRoles={['DOCTOR', 'PHC_NURSE']}>
                     <AlertLogPage />
                   </ProtectedRoute>
                 }
               />
             </Route>
+
             <Route path="*" element={<DefaultRedirect />} />
           </Routes>
-        </BrowserRouter>
-      </AuthProvider>
+        </AuthProvider>
+      </BrowserRouter>
     </QueryClientProvider>
   );
 }

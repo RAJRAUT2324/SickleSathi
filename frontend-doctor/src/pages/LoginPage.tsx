@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
@@ -101,19 +101,16 @@ function AdminIllustration() {
   );
 }
 
-export function LoginPage() {
+export function LoginPage({ mode = 'clinical' }: { mode?: PortalMode }) {
   const { t, i18n } = useTranslation();
   const { login } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
 
-  const cameFromAdmin = ((location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '').startsWith('/admin');
-
-  const [portalMode, setPortalMode] = useState<PortalMode>(cameFromAdmin ? 'admin' : 'clinical');
+  const portalMode: PortalMode = mode;
   const [authTab, setAuthTab] = useState<'signin' | 'register'>('signin');
 
   // Sign-in state
-  const [username, setUsername] = useState(cameFromAdmin ? 'admin1' : 'doctor1');
+  const [username, setUsername] = useState(portalMode === 'admin' ? 'admin1' : 'doctor1');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
@@ -133,24 +130,16 @@ export function LoginPage() {
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (cameFromAdmin) {
-      setPortalMode('admin');
-      setUsername('admin1');
-    }
-  }, [cameFromAdmin]);
+    setUsername(portalMode === 'admin' ? 'admin1' : 'doctor1');
+    setErrorMsg(null);
+    setInfoMsg(null);
+  }, [portalMode]);
 
   const accent = portalMode === 'admin' ? '#334155' : '#1D4ED8';
   const accentHover = portalMode === 'admin' ? '#1E293B' : '#1E40AF';
   const panelBg = portalMode === 'admin' ? '#F1F5F9' : '#EFF6FF';
   const panelBorder = portalMode === 'admin' ? '#CBD5E1' : '#BFDBFE';
   const currentLang = (i18n.language || 'en').slice(0, 2) as Language;
-
-  const switchPortalMode = (next: PortalMode) => {
-    setPortalMode(next);
-    setUsername(next === 'admin' ? 'admin1' : 'doctor1');
-    setErrorMsg(null);
-    setInfoMsg(null);
-  };
 
   const changeLanguage = (lang: Language) => {
     i18n.changeLanguage(lang);
@@ -172,7 +161,7 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      const loggedIn = await login({ username: username.trim(), password });
+      const loggedIn = await login({ username: username.trim(), password }, portalMode);
       navigate(homeRouteForRole(loggedIn.role), { replace: true });
     } catch (err) {
       const localDemo = findDemoUser(username.trim());
@@ -182,7 +171,9 @@ export function LoginPage() {
         );
       } else {
         const apiErr = err as Partial<ApiError>;
-        if (apiErr?.error === 'FORBIDDEN_ROLE') {
+        if (apiErr?.error === 'WRONG_PORTAL_ADMIN' || apiErr?.error === 'WRONG_PORTAL_CLINICAL') {
+          setErrorMsg(apiErr.message || t('auth.roleError'));
+        } else if (apiErr?.error === 'FORBIDDEN_ROLE') {
           setErrorMsg(t('auth.roleError'));
         } else {
           setErrorMsg(t('auth.invalidCredentials'));
@@ -324,34 +315,21 @@ export function LoginPage() {
               boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06)',
             }}
           >
-            {/* Role Pill Switcher (Doctor / PHC <-> District Admin) */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => switchPortalMode('clinical')}
-                style={{
-                  backgroundColor: portalMode === 'clinical' ? '#1D4ED8' : '#F1F5F9',
-                  color: portalMode === 'clinical' ? '#FFFFFF' : '#334155',
-                  border: `1.5px solid ${portalMode === 'clinical' ? '#1D4ED8' : '#CBD5E1'}`,
-                  minHeight: '38px',
-                }}
-                className="flex-1 rounded-full text-xs font-bold transition-colors"
+            {/* Dedicated Portal Header — Doctor/PHC and Admin stay completely separate */}
+            <div className="flex items-center justify-between gap-2 pb-1" style={{ borderBottom: '1px solid #E2E8F0' }}>
+              <span
+                className="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold"
+                style={{ backgroundColor: accent, color: '#FFFFFF' }}
               >
-                Doctor / PHC
-              </button>
-              <button
-                type="button"
-                onClick={() => switchPortalMode('admin')}
-                style={{
-                  backgroundColor: portalMode === 'admin' ? '#334155' : '#F1F5F9',
-                  color: portalMode === 'admin' ? '#FFFFFF' : '#334155',
-                  border: `1.5px solid ${portalMode === 'admin' ? '#334155' : '#CBD5E1'}`,
-                  minHeight: '38px',
-                }}
-                className="flex-1 rounded-full text-xs font-bold transition-colors"
+                {portalMode === 'admin' ? 'District Admin Login' : 'Doctor / PHC Login'}
+              </span>
+              <Link
+                to={portalMode === 'admin' ? '/login' : '/admin/login'}
+                className="text-xs font-semibold hover:underline"
+                style={{ color: '#475569' }}
               >
-                District Admin
-              </button>
+                {portalMode === 'admin' ? 'Go to Doctor / PHC →' : 'Go to District Admin →'}
+              </Link>
             </div>
 
             {/* Sign in | Register (Demo) Tabs */}

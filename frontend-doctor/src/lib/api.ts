@@ -28,17 +28,28 @@ import {
 export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'false').toLowerCase() === 'true';
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api').replace(/\/$/, '');
 
-const TOKEN_STORAGE_KEY = 'sicklesathi_doctor_token';
+export type PortalKind = 'clinical' | 'admin';
 
-export function getAuthToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY);
+const TOKEN_STORAGE_KEYS: Record<PortalKind, string> = {
+  clinical: 'sicklesathi_doctor_token',
+  admin: 'sicklesathi_admin_token',
+};
+
+export function portalForPathname(pathname: string = typeof window !== 'undefined' ? window.location.pathname : '/'): PortalKind {
+  return pathname.startsWith('/admin') ? 'admin' : 'clinical';
 }
 
-export function setAuthToken(token: string | null) {
+export function getAuthToken(portal?: PortalKind): string | null {
+  const target = portal ?? portalForPathname();
+  return localStorage.getItem(TOKEN_STORAGE_KEYS[target]);
+}
+
+export function setAuthToken(token: string | null, portal?: PortalKind) {
+  const target = portal ?? portalForPathname();
   if (token) {
-    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    localStorage.setItem(TOKEN_STORAGE_KEYS[target], token);
   } else {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(TOKEN_STORAGE_KEYS[target]);
   }
 }
 
