@@ -194,7 +194,13 @@ export function PatientDetailPage() {
   }
 
   const risk = patient.latestRisk;
-  const openTasks = patient.tasks.filter((tk) => tk.status === 'OPEN' || tk.status === 'ESCALATED');
+  const openTasks = Array.from(
+    new Map(
+      patient.tasks
+        .filter((tk) => tk.status === 'OPEN' || tk.status === 'ESCALATED')
+        .map((tk) => [(tk.title || tk.type || tk.id).trim().toLowerCase(), tk])
+    ).values()
+  );
   const unscreened = patient.household?.unscreenedMembers || [];
 
   const tabs: { id: TabId; label: string }[] = [
@@ -295,9 +301,14 @@ export function PatientDetailPage() {
         <div className="space-y-6">
           {/* Calm Full-Screen 2-Column Split: Risk Assessment (7) + Ask AI (5) */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            <div className="xl:col-span-7">
-              <RiskAssessmentCard assessment={assessment} loading={assessmentLoading} />
-              <AarogyaPassCard patientId={patient.id} />
+            <div className="xl:col-span-7 space-y-5">
+              <RiskAssessmentCard
+                assessment={assessment}
+                loading={assessmentLoading}
+                phcName={patient.phc || undefined}
+                phcPhone={patient.phcPhone || undefined}
+              />
+              <AarogyaPassCard patient={patient} />
             </div>
             <div className="xl:col-span-5">
               <AskAiPanel patientId={patient.id} />

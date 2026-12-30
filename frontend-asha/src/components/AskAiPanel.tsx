@@ -1,9 +1,9 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, MessageSquare, Send } from 'lucide-react';
+import { BookOpen, MessageSquare, Send, Sparkles, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { AgentMessageDto, Citation } from '../types';
-import { AlertBox, Button, Card, Input } from './ui';
+import { AlertBox } from './ui';
 import { VoiceNoteButton } from './VoiceNoteButton';
 import { SpeakButton } from './SpeakButton';
 
@@ -15,6 +15,7 @@ export function AskAiPanel({ patientId }: AskAiPanelProps) {
   const { t, i18n } = useTranslation();
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<AgentMessageDto[]>([]);
+  const [hiddenBefore, setHiddenBefore] = useState<number>(0);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +47,7 @@ export function AskAiPanel({ patientId }: AskAiPanelProps) {
       setMessages((prev) => [saved, ...prev]);
       setQuestion('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('agentUnavailable', 'Unable to reach AI assistant.'));
+      setError(err instanceof Error ? err.message : 'Unable to reach AI assistant.');
     } finally {
       setSubmitting(false);
     }
@@ -57,123 +58,176 @@ export function AskAiPanel({ patientId }: AskAiPanelProps) {
     sendQuestion(question);
   };
 
+  // Deduplicate identical questions and show latest 3 cleanly
+  const visibleMessages = useMemo(() => {
+    const seen = new Set<string>();
+    const out: AgentMessageDto[] = [];
+    for (const m of messages) {
+      if (hiddenBefore > 0 && new Date(m.createdAt).getTime() <= hiddenBefore) continue;
+      const key = m.question.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(m);
+      if (out.length >= 3) break;
+    }
+    return out;
+  }, [messages, hiddenBefore]);
+
   const prompts = [
     t('promptWarningSigns', 'What warning signs need urgent referral today?'),
     t('promptFollowUp', 'What follow-up steps are due next?'),
     t('promptWeatherHydration', 'How does current weather affect hydration reminders?'),
   ];
 
+  const isLiveAi = (mode?: string) => mode === 'nvidia_nim_rag' || mode === 'llm_rag';
+
   return (
-    <Card className="p-5 sm:p-6 space-y-4">
+    <div className="clinical-card p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <MessageSquare className="h-5 w-5 text-brand shrink-0" />
+          <MessageSquare className="h-5 w-5 shrink-0" style={{ color: '#0F766E' }} />
           <div>
-            <h2 className="font-heading text-[18px] font-bold text-ink">
-              {t('askAiTitle', 'Ask AI (NVIDIA RAG)')}
+            <h2 className="font-heading text-lg font-bold" style={{ color: 'var(--asha-text)' }}>
+              Ask AI Assistant
             </h2>
-            <p className="text-xs text-ink-secondary">
-              {t('askAiSubtitle', 'De-identified patient context + guideline citations. Decision support only, not a diagnosis or prescription.')}
+            <p className="text-xs" style={{ color: 'var(--asha-text-secondary)' }}>
+              Brief, cited answers using de-identified context. Not a diagnosis or prescription.
             </p>
           </div>
         </div>
+
+        {visibleMessages.length > 0 && (
+          <button
+            type="button"
+            onClick={() => { setHiddenBefore(Date.now()); setActiveCitation(null); }}
+            className="inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1.5 text-xs font-semibold hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+            style={{ border: '1px solid var(--asha-border)', color: 'var(--asha-text-secondary)' }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Clear chat
+          </button>
+        )}
       </div>
 
-      {/* Suggested prompts */}
-      <div className="flex flex-wrap gap-2">
+      {/* Quick Prompts */}
+      <div className="flex flex-wrap gap-1.5">
         {prompts.map((p) => (
           <button
             key={p}
             type="button"
             disabled={submitting}
             onClick={() => sendQuestion(p)}
-            className="ss-transition rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-brand/50 hover:text-brand disabled:opacity-50"
+            style={{
+              backgroundColor: 'var(--asha-primary-tint)',
+              border: '1px solid #99F6E4',
+              color: 'var(--asha-primary)',
+            }}
+            className="rounded-full px-3 py-1.5 text-xs font-semibold hover:opacity-85 disabled:opacity-50"
           >
             {p}
           </button>
         ))}
       </div>
 
-      {/* Input row + dedicated separate Voice control */}
+      {/* Input + Separate Voice Control */}
       <form onSubmit={handleSubmit} className="space-y-2.5">
         <div className="flex flex-col sm:flex-row gap-2">
-          <Input
+          <input
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder={t('askAiPlaceholder', 'Ask a follow-up question in English, Marathi, or Hindi...')}
-            aria-label={t('askAiPlaceholder', 'Ask a question')}
-            className="flex-1"
+            placeholder="Ask in English, Marathi, or Hindi..."
+            style={{
+              border: '1.5px solid var(--asha-border)',
+              backgroundColor: 'var(--asha-bg)',
+              color: 'var(--asha-text)',
+              minHeight: '44px',
+            }}
+            className="flex-1 rounded-[9px] px-3.5 text-sm focus:border-[#0F766E] focus:outline-none"
           />
-          <Button type="submit" disabled={submitting || !question.trim()} className="shrink-0">
+          <button type="submit" disabled={submitting || !question.trim()} className="btn-primary text-sm shrink-0">
             <Send className="h-4 w-4" />
-            {submitting ? t('sending', 'Asking...') : t('askButton', 'Ask')}
-          </Button>
+            {submitting ? 'Asking...' : 'Ask'}
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <VoiceNoteButton
-            value={question}
-            onChange={setQuestion}
-            label={t('voiceQuestion', 'Voice question')}
-          />
-        </div>
+        <VoiceNoteButton value={question} onChange={setQuestion} label={t('voiceQuestion', 'Voice question')} />
       </form>
 
       {error && <AlertBox variant="danger">{error}</AlertBox>}
 
-      {/* Persisted Q&A Thread */}
-      <div className="space-y-3 border-t border-border pt-3">
+      {/* Latest 3 Unique Messages */}
+      <div className="space-y-3 pt-3" style={{ borderTop: '1px solid var(--asha-border-soft)' }}>
         {loadingHistory ? (
-          <p className="text-xs text-ink-secondary">{t('loading')}</p>
-        ) : messages.length === 0 ? (
-          <p className="text-xs text-ink-secondary">
-            {t('askAiEmpty', 'No questions asked for this patient yet.')}
+          <p className="text-xs" style={{ color: 'var(--asha-text-secondary)' }}>Loading...</p>
+        ) : visibleMessages.length === 0 ? (
+          <p className="text-xs" style={{ color: 'var(--asha-text-secondary)' }}>
+            Ask a question above for a brief answer with guideline proof.
           </p>
         ) : (
-          messages.slice(0, 6).map((m) => (
-            <div key={m.id} className="rounded-control border border-border bg-surface p-3.5 space-y-2 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-semibold text-ink">{m.question}</div>
-                <div className="flex items-center gap-2">
-                  <SpeakButton text={m.answer} compact />
-                  <span className="text-[11px] text-ink-secondary tabular-nums">
-                    {new Date(m.createdAt).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-              <p className="text-ink leading-relaxed">{m.answer}</p>
-              {m.citations && m.citations.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {m.citations.map((cit) => (
-                    <button
-                      key={`${m.id}-${cit.chunkId}`}
-                      type="button"
-                      onClick={() => setActiveCitation(activeCitation?.chunkId === cit.chunkId ? null : cit)}
-                      className="inline-flex items-center gap-1 rounded-full border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand/50"
+          visibleMessages.map((m) => {
+            const live = isLiveAi(m.sourceMode);
+            return (
+              <div
+                key={m.id}
+                className="rounded-[12px] p-3.5 space-y-2 text-sm"
+                style={{ backgroundColor: 'var(--asha-bg)', border: '1px solid var(--asha-border)' }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-bold text-sm" style={{ color: 'var(--asha-text)' }}>{m.question}</p>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                      style={{
+                        backgroundColor: live ? '#CCFBF1' : '#FFFBEB',
+                        color: live ? '#0F766E' : '#B45309',
+                      }}
                     >
-                      <BookOpen className="h-3 w-3 text-brand" />
-                      {cit.source}{cit.page ? `, p. ${cit.page}` : ''}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {activeCitation && m.citations?.some((c) => c.chunkId === activeCitation.chunkId) && (
-                <div className="rounded-control border border-brand/30 bg-brand-tint/40 p-2.5 text-xs text-ink">
-                  <div className="font-semibold text-brand">
-                    {activeCitation.source}{activeCitation.page ? ` — ${t('pageLabel', 'Page')} ${activeCitation.page}` : ''}
+                      <Sparkles className="h-3 w-3" />
+                      {live ? 'Live NVIDIA AI' : 'Offline Fallback'}
+                    </span>
+                    <SpeakButton text={m.answer} compact />
                   </div>
-                  <p className="mt-0.5 italic">"{activeCitation.excerpt}"</p>
                 </div>
-              )}
-              <div className="text-[11px] text-ink-secondary">
-                {m.disclaimer}
-                {m.sourceMode && ` · ${m.sourceMode.replace(/_/g, ' ')}`}
+
+                <p className="whitespace-pre-line leading-relaxed text-sm" style={{ color: 'var(--asha-text)' }}>
+                  {m.answer}
+                </p>
+
+                {m.citations && m.citations.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {m.citations.map((cit) => (
+                      <button
+                        key={`${m.id}-${cit.chunkId}`}
+                        type="button"
+                        onClick={() => setActiveCitation(activeCitation?.chunkId === cit.chunkId ? null : cit)}
+                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: 'var(--asha-surface)',
+                          border: '1px solid var(--asha-border)',
+                          color: 'var(--asha-primary)',
+                        }}
+                      >
+                        <BookOpen className="h-3 w-3" />
+                        {cit.source}{cit.page ? `, p. ${cit.page}` : ''}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {activeCitation && m.citations?.some((c) => c.chunkId === activeCitation.chunkId) && (
+                  <div
+                    className="rounded-[8px] p-2.5 text-xs italic"
+                    style={{ backgroundColor: 'var(--asha-primary-tint)', border: '1px solid #99F6E4', color: 'var(--asha-text)' }}
+                  >
+                    &ldquo;{activeCitation.excerpt}&rdquo;
+                  </div>
+                )}
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
-    </Card>
+    </div>
   );
 }

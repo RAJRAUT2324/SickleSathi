@@ -4,20 +4,84 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Explicit Peace & Safety fallback tokens for ASHA portal */
+:root {
+  --asha-bg: #f8fafc;
+  --asha-surface: #ffffff;
+  --asha-tint: #f0fdfa;
+  --asha-border: #cbd5e1;
+  --asha-border-soft: #e2e8f0;
+  --asha-text: #1e293b;
+  --asha-text-secondary: #475569;
+  --asha-primary: #0f766e;
+  --asha-primary-hover: #115e59;
+  --asha-primary-tint: #f0fdfa;
+  --asha-primary-soft: #ccfbf1;
+  --asha-safety: #b91c1c;
+  --asha-safety-bg: #fef2f2;
+  --asha-safety-border: #fecaca;
+
+  /* Override shared design tokens so Tailwind utility classes match landing page */
+  --ss-bg: #f8fafc;
+  --ss-surface: #f0fdfa;
+  --ss-border: #cbd5e1;
+  --ss-text: #1e293b;
+  --ss-text-secondary: #475569;
+  --ss-brand: #0f766e;
+  --ss-brand-hover: #115e59;
+  --ss-brand-tint: #f0fdfa;
+  --ss-risk-redflag: #b91c1c;
+  --ss-risk-redflag-bg: #fef2f2;
+  --ss-risk-high: #b45309;
+  --ss-risk-high-bg: #fffbeb;
+  --ss-risk-moderate: #b45309;
+  --ss-risk-moderate-bg: #fffbeb;
+  --ss-risk-low: #0f766e;
+  --ss-risk-low-bg: #f0fdfa;
+}
+
+/* OLED Field Mode overrides */
+[data-theme='oled'] {
+  --asha-bg: #000000;
+  --asha-surface: #0b0b0e;
+  --asha-tint: #091d1b;
+  --asha-border: #2a2a32;
+  --asha-border-soft: #1f1f26;
+  --asha-text: #f9fafb;
+  --asha-text-secondary: #a1a1aa;
+  --asha-primary: #14b8a6;
+  --asha-primary-hover: #2dd4bf;
+  --asha-primary-tint: #0a2623;
+  --asha-primary-soft: #115e59;
+  --asha-safety: #ff4d4f;
+  --asha-safety-bg: #2a0a0d;
+  --asha-safety-border: #991b1b;
+
+  --ss-bg: #000000;
+  --ss-surface: #0b0b0e;
+  --ss-border: #2a2a32;
+  --ss-text: #f9fafb;
+  --ss-text-secondary: #a1a1aa;
+  --ss-brand: #14b8a6;
+  --ss-brand-hover: #2dd4bf;
+  --ss-brand-tint: #0a2623;
+}
+
 @layer base {
   html,
   body {
     font-size: 16px;
-    background-color: var(--ss-bg);
-    color: var(--ss-text);
+    background-color: var(--asha-bg);
+    color: var(--asha-text);
     font-family: var(--ss-font-body);
     line-height: 1.55;
     font-variant-numeric: tabular-nums;
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--ss-font-heading);
-    color: var(--ss-text);
+    color: var(--asha-text);
     letter-spacing: -0.015em;
   }
 
@@ -30,17 +94,185 @@
 }
 
 .clinical-card {
-  @apply bg-white border border-border rounded-card shadow-card;
+  background-color: var(--asha-surface);
+  border: 1.5px solid var(--asha-border);
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
 }
 
 .btn-primary {
-  @apply ss-transition inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-brand px-4 py-2.5 text-base font-semibold text-white hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 8px;
+  background-color: #0f766e !important;
+  color: #ffffff !important;
+  padding: 0.55rem 1rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+.btn-primary:hover {
+  background-color: #115e59 !important;
+}
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .btn-secondary {
-  @apply ss-transition inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control border border-border bg-white px-4 py-2.5 text-base font-semibold text-ink hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 8px;
+  border: 1.5px solid var(--asha-border);
+  background-color: var(--asha-surface);
+  color: var(--asha-text);
+  padding: 0.55rem 1rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.btn-secondary:hover {
+  border-color: var(--asha-primary);
+  background-color: var(--asha-primary-tint);
 }
 
 .btn-danger {
-  @apply ss-transition inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-risk-redflag px-4 py-2.5 text-base font-semibold text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-risk-redflag focus-visible:ring-offset-2;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 8px;
+  background-color: #b91c1c !important;
+  color: #ffffff !important;
+  padding: 0.55rem 1rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  transition: background-color 150ms ease;
+}
+.btn-danger:hover {
+  background-color: #991b1b !important;
+}
+
+/* Frosted Sticky Header */
+.asha-header {
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid #cbd5e1;
+}
+[data-theme='oled'] .asha-header {
+  background-color: rgba(0, 0, 0, 0.92);
+  border-bottom-color: #2a2a32;
+}
+
+/* Calm hover lift */
+.asha-lift {
+  transition: transform 170ms ease, border-color 170ms ease, box-shadow 170ms ease;
+}
+.asha-lift:hover {
+  transform: translateY(-2px);
+  border-color: #0f766e;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+.asha-lift-urgent:hover {
+  border-color: #b91c1c;
+}
+
+/* Subtle micro-animations */
+@keyframes ashaFadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.asha-fade-up {
+  animation: ashaFadeUp 0.4s ease-out both;
+}
+
+@keyframes ashaPulse {
+  0% { transform: scale(1); opacity: 0.7; }
+  75% { transform: scale(2.2); opacity: 0; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+.asha-pulse-dot {
+  position: relative;
+  display: inline-flex;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+}
+.asha-pulse-dot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: currentColor;
+  animation: ashaPulse 2.4s ease-out infinite;
+}
+.asha-pulse-dot::after {
+  content: '';
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: currentColor;
+}
+
+/* Print ID-card sizing for Aarogya Pass */
+@media print {
+  .no-print, header, nav, footer {
+    display: none !important;
+  }
+  .qr-print-card {
+    border: 2px solid #0f766e !important;
+    border-radius: 12px !important;
+    max-width: 420px !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    page-break-inside: avoid;
+  }
+}
+
+/* Split-screen Login Animations */
+@keyframes ssAuthFadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ssAuthPulseRing {
+  0% { transform: scale(1); opacity: 0.65; }
+  70% { transform: scale(2.2); opacity: 0; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+@keyframes ssAuthWaveBar {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1); }
+}
+@keyframes ssAuthFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+.ss-auth-fade { animation: ssAuthFadeUp 0.45s ease-out both; }
+.ss-auth-pulse { transform-origin: center; animation: ssAuthPulseRing 2.5s ease-out infinite; }
+.ss-auth-wave { transform-origin: center; animation: ssAuthWaveBar 1.3s ease-in-out infinite; }
+.ss-auth-float { animation: ssAuthFloat 3.6s ease-in-out infinite; }
+.ss-auth-grid-bg {
+  background-image: radial-gradient(rgba(15, 118, 110, 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .asha-fade-up, .asha-pulse-dot::before, .ss-auth-fade, .ss-auth-pulse, .ss-auth-wave, .ss-auth-float {
+    animation: none !important;
+  }
+  .asha-lift {
+    transition: none !important;
+  }
+  .asha-lift:hover {
+    transform: none !important;
+  }
 }

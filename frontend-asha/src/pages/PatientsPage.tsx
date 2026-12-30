@@ -1,47 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, MapPin, PlusCircle, Search, Users } from 'lucide-react';
-import { api } from '../lib/api';
-import { DistrictSummary, PatientListItem, ScopeMode } from '../types';
-import { RiskBadge } from '../components/RiskBadge';
-import { AlertBox, Card, EmptyState, Input, Select, Skeleton } from '../components/ui';
+import { ChevronLeft, ChevronRight, Lock, PlusCircle, Search, Users } from 'lucide-react';
+import { api, getStoredAuth } from '../lib/api';
+import { PatientListItem } from '../types';
+import { AlertBox, EmptyState, Skeleton } from '../components/ui';
 
-function highlightMatch(text: string | null | undefined, query: string) {
-  if (!text) return '—';
-  const q = query.trim();
-  if (!q) return text;
-  const idx = text.toLowerCase().indexOf(q.toLowerCase());
-  if (idx === -1) return text;
-  return (
-    <>
-      {text.slice(0, idx)}
-      <mark className="rounded bg-brand-tint px-0.5 text-brand font-semibold">
-        {text.slice(idx, idx + q.length)}
-      </mark>
-      {text.slice(idx + q.length)}
-    </>
-  );
-}
-
-const PAGE_SIZE = 15;
+type QuickFilter = 'ALL' | 'RED_FLAG' | 'PREGNANT' | 'HIGH';
+const PAGE_SIZE = 16;
 
 export function PatientsPage() {
   const { t } = useTranslation();
+  const auth = getStoredAuth();
 
-  const [scope, setScope] = useState<ScopeMode>('MY_VILLAGE');
-  const [broaderAllowed, setBroaderAllowed] = useState(true);
-  const [demoBanner, setDemoBanner] = useState(false);
-
-  const [districts, setDistricts] = useState<DistrictSummary[]>([]);
-  const [selectedDistrict, setSelectedDistrict] = useState('ALL');
-  const [selectedVillage, setSelectedVillage] = useState('ALL');
-  const [risk, setRisk] = useState('ALL');
-  const [genotype, setGenotype] = useState('ALL');
-  const [pregnantOnly, setPregnantOnly] = useState(false);
-  const [overdueOnly, setOverdueOnly] = useState(false);
-  const [sort, setSort] = useState('risk');
-
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>('ALL');
   const [rawSearch, setRawSearch] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -52,377 +24,217 @@ export function PatientsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // 300ms debounce on search bar
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedQuery(rawSearch.trim());
       setPage(0);
-    }, 300);
+    }, 280);
     return () => window.clearTimeout(timer);
   }, [rawSearch]);
-
-  const loadDistricts = useCallback(async () => {
-    try {
-      const data = await api.getDistricts(scope);
-      setDistricts(data);
-    } catch {
-      // silent fallback; patient call surfaces error
-    }
-  }, [scope]);
 
   const loadPatients = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      // Strictly scoped to the logged-in ASHA's assigned village/cluster (never whole district)
       const res = await api.getPatients({
         q: debouncedQuery || undefined,
-        district: selectedDistrict,
-        village: selectedVillage,
-        risk,
-        genotype,
-        pregnant: pregnantOnly,
-        overdue: overdueOnly,
-        sort,
+        risk: quickFilter === 'RED_FLAG' ? 'RED_FLAG' : quickFilter === 'HIGH' ? 'HIGH' : 'ALL',
+        pregnant: quickFilter === 'PREGNANT',
+        sort: 'risk',
         page,
         size: PAGE_SIZE,
-        scope,
+        scope: 'MY_VILLAGE',
       });
       setItems(res.items);
       setTotal(res.total);
       setTotalPages(res.totalPages);
-      setBroaderAllowed(res.broaderScopeAllowed);
-      setDemoBanner(res.demoBanner);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load patients');
+      setError(err instanceof Error ? err.message : 'Unable to load assigned patients');
       setItems([]);
       setTotal(0);
       setTotalPages(0);
     } finally {
       setLoading(false);
     }
-  }, [debouncedQuery, selectedDistrict, selectedVillage, risk, genotype, pregnantOnly, overdueOnly, sort, page, scope]);
-
-  useEffect(() => {
-    loadDistricts();
-  }, [loadDistricts]);
+  }, [debouncedQuery, quickFilter, page]);
 
   useEffect(() => {
     loadPatients();
   }, [loadPatients]);
 
-  const visibleVillages = useMemo(() => {
-    if (selectedDistrict === 'ALL') {
-      return districts.flatMap((d) => d.villages);
-    }
-    const found = districts.find((d) => d.district.toLowerCase() === selectedDistrict.toLowerCase());
-    return found ? found.villages : [];
-  }, [districts, selectedDistrict]);
-
-  const handleScopeChange = (next: ScopeMode) => {
-    setScope(next);
-    setSelectedDistrict('ALL');
-    setSelectedVillage('ALL');
-    setPage(0);
-  };
-
-  const handleDistrictChange = (nextDistrict: string) => {
-    setSelectedDistrict(nextDistrict);
-    setSelectedVillage('ALL');
-    setPage(0);
-  };
-
-  const handleVillageCardTap = (districtName: string, villageName: string) => {
-    if (selectedVillage === villageName) {
-      setSelectedVillage('ALL');
-    } else {
-      setSelectedDistrict(districtName);
-      setSelectedVillage(villageName);
-    }
-    setPage(0);
-  };
-
   return (
-    <div className="space-y-5">
-      {/* Header + Scope switch */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="ss-heading-accent font-heading text-[28px] font-bold text-ink">
-            {t('tabPatients', 'Patients')}
-          </h1>
-          <p className="mt-1.5 text-sm text-ink-secondary">
-            {t('patientsSubtitle', 'Search, filter by village, and review care continuity.')}
+    <div className="space-y-5 asha-fade-up">
+      {/* Header + Scoped Count Chip */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-heading text-2xl sm:text-[28px] font-bold" style={{ color: 'var(--asha-text)' }}>
+              {t('tabPatients', 'Patients')}
+            </h1>
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
+              style={{
+                backgroundColor: 'var(--asha-primary-soft)',
+                color: 'var(--asha-primary)',
+                border: '1px solid #99F6E4',
+              }}
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              Your Assigned Patients ({total})
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm" style={{ color: 'var(--asha-text-secondary)' }}>
+            Showing only households assigned to {auth?.name || 'you'}
+            {auth?.village ? ` (${auth.village})` : ''}.
           </p>
         </div>
-        <Link to="/events/new" className="btn-primary text-sm">
-          <PlusCircle className="h-4 w-4" />
-          {t('navAddEvent')}
+
+        <Link to="/events/new" className="btn-primary text-sm px-4">
+          <PlusCircle className="h-4 w-4 shrink-0" />
+          <span>{t('navAddEvent', 'Log Visit')}</span>
         </Link>
       </div>
 
-      {/* Scope switch */}
-      {broaderAllowed && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-control border border-border bg-white p-1" role="group" aria-label={t('scopeLabel', 'View scope')}>
-            {(
-              [
-                ['MY_VILLAGE', t('scopeMyVillage', 'My village')],
-                ['MY_DISTRICT', t('scopeMyDistrict', 'My district')],
-                ['ALL_DISTRICTS', t('scopeAllDistricts', 'All districts')],
-              ] as [ScopeMode, string][]
-            ).map(([val, label]) => (
+      {/* Search Bar + Quick Filter Pills */}
+      <div className="clinical-card p-3.5 sm:p-4 space-y-3">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4" style={{ color: 'var(--asha-text-secondary)' }} />
+          <input
+            type="search"
+            value={rawSearch}
+            onChange={(e) => setRawSearch(e.target.value)}
+            placeholder="Search by name, synthetic ID, or ABHA ID..."
+            style={{
+              border: '1.5px solid var(--asha-border)',
+              backgroundColor: 'var(--asha-bg)',
+              color: 'var(--asha-text)',
+              minHeight: '44px',
+            }}
+            className="w-full rounded-[10px] pl-10 pr-4 text-sm focus:border-[#0F766E] focus:outline-none"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: 'ALL', label: 'All' },
+              { id: 'RED_FLAG', label: 'Urgent' },
+              { id: 'PREGNANT', label: 'Pregnant' },
+              { id: 'HIGH', label: 'High Risk' },
+            ] as const
+          ).map((pill) => {
+            const active = quickFilter === pill.id;
+            return (
               <button
-                key={val}
+                key={pill.id}
                 type="button"
-                onClick={() => handleScopeChange(val)}
-                className={`ss-transition min-h-[38px] rounded-md px-3 text-xs sm:text-sm font-semibold ${
-                  scope === val ? 'bg-brand text-white' : 'text-ink-secondary hover:text-ink'
-                }`}
+                onClick={() => { setQuickFilter(pill.id); setPage(0); }}
+                style={{
+                  backgroundColor: active
+                    ? pill.id === 'RED_FLAG'
+                      ? '#B91C1C'
+                      : '#0F766E'
+                    : 'var(--asha-bg)',
+                  color: active ? '#FFFFFF' : 'var(--asha-text-secondary)',
+                  border: `1.5px solid ${active ? (pill.id === 'RED_FLAG' ? '#B91C1C' : '#0F766E') : 'var(--asha-border)'}`,
+                }}
+                className="rounded-full px-3 py-1.5 text-xs font-bold transition-colors"
               >
-                {label}
+                {pill.label}
               </button>
-            ))}
-          </div>
-          {demoBanner && (
-            <span className="rounded-full border border-amber-300 bg-risk-moderateBg px-3 py-1 text-xs font-medium text-risk-moderate">
-              {t('broaderScopeDemoNote', 'Demonstration view — broader read logged to audit trail.')}
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* District selector + Village cards grid */}
-      {districts.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-ink flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 text-brand" />
-              {t('villagesHeading', 'Districts & villages')}
-            </h2>
-            {districts.length > 1 && (
-              <Select
-                value={selectedDistrict}
-                onChange={(e) => handleDistrictChange(e.target.value)}
-                aria-label={t('districtFilter', 'District')}
-                className="w-auto min-w-[180px]"
-              >
-                <option value="ALL">{t('allDistricts', 'All districts')}</option>
-                {districts.map((d) => (
-                  <option key={d.district} value={d.district}>
-                    {d.district} ({d.patients})
-                  </option>
-                ))}
-              </Select>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-            {visibleVillages.map((v) => {
-              const active = selectedVillage === v.village;
-              return (
-                <button
-                  key={`${v.district}-${v.village}`}
-                  type="button"
-                  onClick={() => handleVillageCardTap(v.district, v.village)}
-                  className={`ss-transition text-left rounded-card border p-3 ${
-                    active
-                      ? 'border-brand bg-brand-tint/60'
-                      : 'border-border bg-white hover:border-brand/40'
-                  }`}
-                >
-                  <div className="font-heading text-sm font-bold text-ink truncate">{v.village}</div>
-                  <div className="text-xs text-ink-secondary truncate">{v.district}</div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="font-semibold text-ink">{v.patients}</span>
-                    <span className="text-ink-secondary">{t('ptsShort', 'pts')}</span>
-                    {v.redFlags > 0 && (
-                      <span className="rounded-full bg-risk-redflagBg px-1.5 py-0.5 font-semibold text-risk-redflag">
-                        {v.redFlags} RF
-                      </span>
-                    )}
-                    {v.overdue > 0 && (
-                      <span className="rounded-full bg-risk-moderateBg px-1.5 py-0.5 font-semibold text-risk-moderate">
-                        {v.overdue} {t('dueShort', 'due')}
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Sticky Search Bar */}
-      <div className="sticky top-[56px] z-20 -mx-4 bg-white/95 px-4 py-3 border-y border-border backdrop-blur-sm space-y-3 sm:mx-0 sm:rounded-card sm:border">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-secondary" />
-            <Input
-              type="search"
-              value={rawSearch}
-              onChange={(e) => setRawSearch(e.target.value)}
-              placeholder={t('searchPatientsFull', 'Search name, synthetic ID, ABHA ID, or provisional ID...')}
-              className="pl-9"
-              aria-label={t('searchPatientsFull', 'Search patients')}
-            />
-          </div>
-          <div className="text-sm font-semibold text-ink-secondary whitespace-nowrap">
-            {loading ? '…' : `${total} ${t('resultsLabel', 'results')}`}
-          </div>
-        </div>
-
-        {/* Filter & Sort row */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-          <Select
-            value={selectedVillage}
-            onChange={(e) => {
-              setSelectedVillage(e.target.value);
-              setPage(0);
-            }}
-            aria-label={t('villageFilter')}
-          >
-            <option value="ALL">{t('allVillages')}</option>
-            {visibleVillages.map((v) => (
-              <option key={v.village} value={v.village}>
-                {v.village}
-              </option>
-            ))}
-          </Select>
-
-          <Select
-            value={risk}
-            onChange={(e) => {
-              setRisk(e.target.value);
-              setPage(0);
-            }}
-            aria-label={t('riskFilter')}
-          >
-            <option value="ALL">{t('allRisks')}</option>
-            <option value="RED_FLAG">{t('referImmediately')}</option>
-            <option value="HIGH">{t('riskHigh')}</option>
-            <option value="MODERATE">{t('riskModerate')}</option>
-            <option value="LOW">{t('riskLow')}</option>
-          </Select>
-
-          <Select
-            value={genotype}
-            onChange={(e) => {
-              setGenotype(e.target.value);
-              setPage(0);
-            }}
-            aria-label={t('genotypeLabel')}
-          >
-            <option value="ALL">{t('allGenotypes', 'All genotypes')}</option>
-            <option value="SS">SS</option>
-            <option value="SC">SC</option>
-            <option value="Sbeta0">Sbeta0</option>
-          </Select>
-
-          <button
-            type="button"
-            onClick={() => {
-              setPregnantOnly((v) => !v);
-              setPage(0);
-            }}
-            className={`ss-transition min-h-[44px] rounded-control border px-3 text-sm font-semibold ${
-              pregnantOnly
-                ? 'border-brand bg-brand-tint text-brand'
-                : 'border-border bg-white text-ink-secondary hover:text-ink'
-            }`}
-          >
-            {t('pregnant')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setOverdueOnly((v) => !v);
-              setPage(0);
-            }}
-            className={`ss-transition min-h-[44px] rounded-control border px-3 text-sm font-semibold ${
-              overdueOnly
-                ? 'border-brand bg-brand-tint text-brand'
-                : 'border-border bg-white text-ink-secondary hover:text-ink'
-            }`}
-          >
-            {t('overdueLabel', 'Overdue')}
-          </button>
-
-          <Select
-            value={sort}
-            onChange={(e) => {
-              setSort(e.target.value);
-              setPage(0);
-            }}
-            aria-label={t('sortLabel', 'Sort by')}
-          >
-            <option value="risk">{t('sortRisk', 'Sort: Risk')}</option>
-            <option value="name">{t('sortName', 'Sort: Name')}</option>
-            <option value="age">{t('sortAge', 'Sort: Age')}</option>
-            <option value="last_visit">{t('sortLastVisit', 'Sort: Last visit')}</option>
-            <option value="next_due">{t('sortNextDue', 'Sort: Next due')}</option>
-          </Select>
+            );
+          })}
         </div>
       </div>
 
-      {error && <AlertBox variant="danger">{error}</AlertBox>}
-
-      {/* Results list */}
+      {/* Patient Cards */}
       {loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3, 4].map((i) => (
-            <Card key={i} className="p-4 sm:p-5 space-y-2">
-              <Skeleton className="h-5 w-48" />
-              <Skeleton className="h-4 w-72" />
-            </Card>
-          ))}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
         </div>
+      ) : error ? (
+        <AlertBox variant="danger">{error}</AlertBox>
       ) : items.length === 0 ? (
         <EmptyState
-          icon={<Users className="h-6 w-6" />}
-          title={t('noPatientsMatch', 'No patients match your search')}
+          icon={<Users className="h-7 w-7" />}
+          title="No matching assigned patients"
+          description="Try clearing the search or filter pills."
         />
       ) : (
-        <div className="space-y-2.5">
-          {items.map((p) => (
-            <Link key={p.id} to={`/patients/${p.id}`} className="block">
-              <Card className="ss-transition p-4 hover:border-brand/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-heading text-base sm:text-lg font-bold text-ink">
-                      {highlightMatch(p.name, debouncedQuery)}
-                    </span>
-                    <RiskBadge level={p.level} />
-                    {p.isPregnant && (
-                      <span className="rounded-full bg-brand-tint px-2 py-0.5 text-xs font-semibold text-brand">
-                        {t('pregnant')} {p.trimester ? `T${p.trimester}` : ''}
-                      </span>
-                    )}
-                    {p.overdue && (
-                      <span className="rounded-full border border-amber-300 bg-risk-moderateBg px-2 py-0.5 text-xs font-semibold text-risk-moderate">
-                        {t('overdueLabel', 'Overdue')}
-                      </span>
-                    )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {items.map((p) => {
+            const isRed = p.level === 'RED_FLAG';
+            return (
+              <Link
+                key={p.id}
+                to={`/patients/${p.id}`}
+                className={`clinical-card asha-lift block p-4 space-y-2.5 ${isRed ? 'asha-lift-urgent' : ''}`}
+                style={{
+                  borderLeft: isRed ? '5px solid #B91C1C' : p.level === 'HIGH' ? '4px solid #B45309' : '1.5px solid var(--asha-border)',
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="font-heading text-base font-bold truncate" style={{ color: 'var(--asha-text)' }}>
+                      {p.name}
+                    </h2>
+                    <p className="text-xs" style={{ color: 'var(--asha-text-secondary)' }}>
+                      {p.syntheticId} · {p.age}y · {p.sex}
+                    </p>
                   </div>
-                  <p className="text-xs sm:text-sm text-ink-secondary">
-                    {p.age} {t('ageYears')} · {p.sex} · {p.village}, {p.district} ·{' '}
-                    <span className="font-mono">{highlightMatch(p.syntheticId, debouncedQuery)}</span>
-                    {p.geneticConsentGranted && p.genotype ? ` · ${p.genotype}` : ''}
-                  </p>
-                  <p className="text-xs text-ink-secondary">
-                    {t('lastVisit')}: <span className="font-medium text-ink">{p.lastVisitDate || '—'}</span> ·{' '}
-                    {t('nextDueDate', 'Next due')}: <span className="font-medium text-ink">{p.nextDueDate || '—'}</span>
-                    {p.abhaId && (
-                      <>
-                        {' '}· ABHA: <span className="font-mono">{highlightMatch(p.abhaId, debouncedQuery)}</span>
-                      </>
-                    )}
-                  </p>
+
+                  {isRed ? (
+                    <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white shrink-0" style={{ backgroundColor: '#B91C1C' }}>
+                      Refer Now
+                    </span>
+                  ) : (
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-bold shrink-0"
+                      style={{
+                        backgroundColor: p.level === 'HIGH' ? '#FFFBEB' : 'var(--asha-primary-tint)',
+                        color: p.level === 'HIGH' ? '#B45309' : 'var(--asha-primary)',
+                      }}
+                    >
+                      {p.level} · {p.score}
+                    </span>
+                  )}
                 </div>
-                <ChevronRight className="h-5 w-5 text-ink-secondary shrink-0 self-end sm:self-center" />
-              </Card>
-            </Link>
-          ))}
+
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                  {p.geneticConsentGranted && p.genotype ? (
+                    <span
+                      className="rounded px-2 py-0.5"
+                      style={{ backgroundColor: 'var(--asha-primary-tint)', color: 'var(--asha-primary)', border: '1px solid #99F6E4' }}
+                    >
+                      {p.genotype}
+                    </span>
+                  ) : (
+                    <span
+                      className="inline-flex items-center gap-1 rounded px-2 py-0.5"
+                      style={{ backgroundColor: 'var(--asha-bg)', color: 'var(--asha-text-secondary)', border: '1px solid var(--asha-border)' }}
+                    >
+                      <Lock className="h-3 w-3" />
+                      Consent Req.
+                    </span>
+                  )}
+                  {p.isPregnant && (
+                    <span className="rounded px-2 py-0.5" style={{ backgroundColor: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA' }}>
+                      Pregnant · T{p.trimester || '?'}
+                    </span>
+                  )}
+                  {p.overdue && (
+                    <span className="rounded px-2 py-0.5" style={{ backgroundColor: '#FFFBEB', color: '#B45309', border: '1px solid #FDE68A' }}>
+                      Visit Overdue
+                    </span>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
         </div>
       )}
 
@@ -433,21 +245,21 @@ export function PatientsPage() {
             type="button"
             disabled={page === 0}
             onClick={() => setPage((p) => Math.max(0, p - 1))}
-            className="btn-secondary text-sm px-3 py-2 disabled:opacity-40"
+            className="btn-secondary text-sm px-3 disabled:opacity-40"
           >
             <ChevronLeft className="h-4 w-4" />
-            {t('prevPage', 'Previous')}
+            Prev
           </button>
-          <span className="text-sm font-medium text-ink-secondary">
-            {t('pageLabel', 'Page')} {page + 1} / {totalPages}
+          <span className="text-xs font-semibold" style={{ color: 'var(--asha-text-secondary)' }}>
+            Page {page + 1} of {totalPages}
           </span>
           <button
             type="button"
             disabled={page + 1 >= totalPages}
             onClick={() => setPage((p) => p + 1)}
-            className="btn-secondary text-sm px-3 py-2 disabled:opacity-40"
+            className="btn-secondary text-sm px-3 disabled:opacity-40"
           >
-            {t('nextPage', 'Next')}
+            Next
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
