@@ -13,9 +13,15 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-openai_compatible}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://integrate.api.nvidia.com/v1}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-meta/llama-3.1-8b-instruct}
+      LLM_MODEL: ${LLM_MODEL:-nvidia/nemotron-3.5-lightning-30b-a3b}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
       RAG_SIMILARITY_THRESHOLD: ${RAG_SIMILARITY_THRESHOLD:-0.25}
+      STT_PROVIDER: ${STT_PROVIDER:-whisper_local}
+      WHISPER_MODEL_SIZE: ${WHISPER_MODEL_SIZE:-small}
+      STT_API_URL: ${STT_API_URL:-}
+      STT_API_KEY: ${STT_API_KEY:-}
+      STT_MODEL: ${STT_MODEL:-whisper-1}
+      STT_API_TOKEN: ${STT_API_TOKEN:-}
     restart: unless-stopped
 
   backend:
@@ -38,9 +44,15 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-openai_compatible}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://integrate.api.nvidia.com/v1}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-meta/llama-3.1-8b-instruct}
+      LLM_MODEL: ${LLM_MODEL:-nvidia/nemotron-3.5-lightning-30b-a3b}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
       RAG_SIMILARITY_THRESHOLD: ${RAG_SIMILARITY_THRESHOLD:-0.25}
+      STT_PROVIDER: ${STT_PROVIDER:-whisper_local}
+      WHISPER_MODEL_SIZE: ${WHISPER_MODEL_SIZE:-small}
+      STT_API_URL: ${STT_API_URL:-}
+      STT_API_KEY: ${STT_API_KEY:-}
+      STT_MODEL: ${STT_MODEL:-whisper-1}
+      STT_API_TOKEN: ${STT_API_TOKEN:-}
       OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com}
       WEATHER_CACHE_TTL_MINUTES: ${WEATHER_CACHE_TTL_MINUTES:-45}
       WEATHER_TIMEOUT_MS: ${WEATHER_TIMEOUT_MS:-3500}
@@ -54,6 +66,17 @@ services:
       TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
+      ALERT_DRY_RUN: ${ALERT_DRY_RUN:-true}
+      ALERT_MONITOR_INTERVAL_MS: ${ALERT_MONITOR_INTERVAL_MS:-300000}
+      ALERT_ML_THRESHOLD: ${ALERT_ML_THRESHOLD:-0.65}
+      ALERT_COOLDOWN_HOURS: ${ALERT_COOLDOWN_HOURS:-12}
+      ALERT_PORTAL_URL: ${ALERT_PORTAL_URL:-http://localhost:5174}
+      ALERT_RECIPIENT_OVERRIDE: ${ALERT_RECIPIENT_OVERRIDE:-}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-465}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@sicklesathi.local}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:4173,http://localhost:3000}
     restart: unless-stopped
 
@@ -75,6 +98,10 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: /api
+        VITE_ML_API_URL: ${VITE_ML_API_URL:-/ml}
+        VITE_STT_PROVIDER: ${VITE_STT_PROVIDER:-browser}
+        VITE_TTS_PROVIDER: ${VITE_TTS_PROVIDER:-browser}
+        VITE_TTS_ENDPOINT: ${VITE_TTS_ENDPOINT:-}
     container_name: sicklesathi-asha-ui
     ports:
       - "5173:80"
@@ -88,6 +115,10 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: /api
+        VITE_ML_API_URL: ${VITE_ML_API_URL:-/ml}
+        VITE_STT_PROVIDER: ${VITE_STT_PROVIDER:-browser}
+        VITE_TTS_PROVIDER: ${VITE_TTS_PROVIDER:-browser}
+        VITE_TTS_ENDPOINT: ${VITE_TTS_ENDPOINT:-}
         VITE_USE_MOCK: "false"
     container_name: sicklesathi-doctor-ui
     ports:

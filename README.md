@@ -88,20 +88,21 @@ docker compose up --build
    cd frontend-doctor && npm install && npm run dev -- --port 5174
    ```
 
-## 5-Minute Demo Script
-1. **Landing (`http://localhost:5175`):** Show EN/मराठी/हिंदी toggle, 3 login entries (ASHA, Clinic Staff, Admin), and safety guardrail footer.
-2. **ASHA Offline & Red-Flag SMS (`http://localhost:5173`, `asha1`):**
-   - Review the **Daily Mission List** (top 5 prioritized visits).
-   - Toggle **OLED Field Mode** and **Simulate Offline** in the top bar.
-   - Open **Add Event**, use **Voice Entry** (or type `"Fever 3 days, severe pain"`), verify the **Live Explainable Risk Preview** shows `RED FLAG — Refer Immediately` and the coded **SMS deep link** (`<= 160` chars, no patient names).
-   - Save offline, inspect **More → Offline Queue & SMS**, then turn Simulate Offline off to sync.
-   - Open a patient → **Offline Aarogya Pass**, encrypt with a PIN, and decrypt locally (showing genotype masked if consent isn't granted).
+## 5-Minute SCD Demo Script
+1. **Landing (`http://localhost:5175`):** Show EN/मराठी/हिंदी toggle and 3 login entries (ASHA, Clinic Staff, Admin).
+2. **ASHA Portal (`http://localhost:5173`, `asha1`):**
+   - Review the **Daily Mission List** and **Refer Immediately** card (one plain-language paragraph with patient trigger dates/values, expandable RAG proof chips, Call 108/PHC, sentence-queued **Speak** controls).
+   - Open **Ask AI Assistant** chat thread: user/assistant bubbles, inline deduplicated citation chips, disappearing suggestions, typing indicator.
+   - Open **Add Event**: record/type a casual Marathi/Hindi/mixed voice note → **Clean & Review Voice Note** (raw | cleaned | editable SCD chips → Confirm). Save offline, inspect **More → Offline Queue & SMS**.
+   - Open **More → Profile** (`/profile`): monthly summary, edit contact/language/email alerts, village/PHC change request (pending admin approval), password update.
+   - Open **More → Alerts & Notifications** (`/notifications`).
 3. **PHC Nurse (`http://localhost:5174`, `nurse1` → `/phc`):**
-   - Acknowledge a red alert, inspect low-stock inventory, test **Smart Routing** for `Hydroxyurea` or `Blood O-`, and check any sync conflicts.
-4. **Doctor (`http://localhost:5174`, `doctor1` → `/doctor`):**
-   - Review the **5-second pre-consult card** & tele-triage queue, submit advice (`"Doctor advice (demo, not a legal prescription)"`), test the dual-consent **Carrier Compatibility** calculator, and open **Rules** / **Handover**.
+   - Acknowledge a red alert, inspect SCD low-stock inventory, test **Smart Routing** for `Hydroxyurea` or `Blood O-`, and check sync conflicts.
+4. **Doctor (`http://localhost:5174`, `doctor1` → `/doctor` & `/handover`):**
+   - Review pre-consult summary & tele-triage queue, test dual-consent **Carrier Compatibility**, save a **Doctor Visit** (`CLINIC_VISIT` / `TELECONSULT`) and verify **`"Added by Dr. <name>"`** appears in ASHA Visits/History/Schedule.
+   - Open **Alert Log** (`/alert-log`), click **Run Monitor Scan Now**, expand a de-identified dry-run email preview, and acknowledge it.
 5. **District Admin (`http://localhost:5174`, `admin1` → `/admin`):**
-   - Inspect district SCD totals, export an illustrative HMIS-style CSV, approve an ASHA incentive, and test **Device Revocation**.
+   - Review **Overview, Regions, Patients, Supplies, ASHA Access, Alert Log**, export illustrative CSV, approve an ASHA incentive, and test **Device Revocation**.
 
 ## Clinical Safety & Limits
 See [LIMITATIONS.md](LIMITATIONS.md) and the in-app **More → Safety & Limits** page.

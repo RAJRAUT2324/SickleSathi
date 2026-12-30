@@ -7,9 +7,11 @@ Error format: `{ "error": "ERROR_CODE", "message": "Human readable explanation" 
 
 > Demo uses synthetic data. Decision-support and triage only. Not a diagnosis or prescription.
 
-## Auth, Consents & Devices
+## Auth, Profile, Consents & Devices
 - `POST /api/auth/login` — Login for `ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`.
 - `GET /api/health` — Public health check.
+- `GET /api/me` & `PUT /api/me` — Authenticated user profile & monthly summary; `requestedVillage`/`requestedPhc` saved as pending admin approval. Audited.
+- `POST /api/me/password` — Change password with current-password check. Audited.
 - `POST /api/consents` — Record consent flag (`GENETIC_RESULTS`, `CARE_TRACKING`, `CARRIER_COUNSELING`).
 - `GET /api/auth/devices` (`ADMIN`) — List ASHA device sessions.
 - `POST /api/auth/revoke-device` (`ADMIN`) — Revoke a device session (`401 DEVICE_REVOKED` on next call with `X-Device-Id`).
@@ -30,8 +32,14 @@ Error format: `{ "error": "ERROR_CODE", "message": "Human readable explanation" 
 - `POST /api/sync/push` & `GET /api/sync/pull?since=ISO` — Batch events + versioned patient field-level merge (`sync_conflicts` created on critical fields `genotype`, `isPregnant`, `consent`).
 - `GET /api/sync/conflicts` & `PATCH /api/sync/conflicts/{id}/resolve` (`PHC_NURSE`, `DOCTOR`, `ADMIN`).
 - `GET /api/tasks`, `PATCH /api/tasks/{id}`, `GET/POST /api/referrals`, `PATCH /api/referrals/{id}`, `GET/POST /api/households`, `GET/PUT /api/patients/{id}/pregnancy` (boolean SCD context flag only), `POST /api/counseling/calculate`.
+- `POST /api/patients/{id}/visits` (`DOCTOR` only) — Records `DOCTOR_VISIT` event (`CLINIC_VISIT` | `TELECONSULT`), updates `lastVisitDate`, and creates ASHA follow-up task when `nextFollowUpDate` is supplied.
+- `GET /api/patients/{id}/visits` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Returns both doctor and ASHA visits together.
 
-## Alerts, Inventory, Routing & Tele-Consults
+## Alerts, Monitoring Agent, Inventory, Routing & Tele-Consults
+- `GET /api/alert-logs` (`DOCTOR`, `ADMIN`, `PHC_NURSE`) — De-identified monitoring-agent email delivery log (`DRY_RUN_LOGGED` / `SENT` / `FAILED`).
+- `GET /api/notifications/me` (authenticated; scoped for `ASHA`) — User notification list.
+- `POST /api/alert-logs/run-once` (`DOCTOR`, `ADMIN`) — Trigger one monitoring scan manually.
+- `PATCH /api/alert-logs/{id}/acknowledge` (authenticated) — Acknowledge an alert log entry.
 - `GET /api/alerts` (`PHC_NURSE`, `DOCTOR`, `ADMIN`) — Sorted by severity then rule score.
 - `POST /api/alerts` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Creates alert + simulated SMS outbox entry when `channel=SMS_FALLBACK`.
 - `PATCH /api/alerts/{id}/acknowledge` (`PHC_NURSE`, `DOCTOR`, `ADMIN`) — Mark `ACKNOWLEDGED` or `RESOLVED`.
@@ -48,5 +56,7 @@ Error format: `{ "error": "ERROR_CODE", "message": "Human readable explanation" 
 ## ML & RAG Service (FastAPI, port `8000`)
 - `GET /health`
 - `POST /predict` — Returns `probability`, `label`, `topFeatures`, `explanationSource` (`shap_tree_explainer` or `global_feature_importance_fallback`), `explanationNote`, `disclaimer`.
-- `POST /rag/explain` — Grounded de-identified guideline explanation (`<= 25` words per citation).
-- `POST /agent/ask` — De-identified patient Q&A agent.
+- `POST /rag/explain` — Grounded de-identified SCD risk summary (`trigger_facts`, `<= 25` words per citation, validated rewrite).
+- `POST /agent/ask` — De-identified patient Q&A agent (validated deduplicated `chunkId` citations).
+- `POST /voice/normalize` — De-identifies transcript, runs deterministic SCD extraction, validates optional LLM wording cleanup (never adds facts).
+- `POST /stt/transcribe` — Auth-required multipart upload (`<= 60s`, `<= 5 MB`), pluggable `whisper_local` | `openai_compatible`.
