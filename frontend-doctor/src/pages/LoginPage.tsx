@@ -636,7 +636,8 @@ export function LoginPage({ mode = 'clinical' }: { mode?: PortalMode }) {
         </main>
 
         <footer className="px-4 py-4 text-center text-xs" style={{ color: '#64748B', borderTop: '1px solid #E2E8F0' }}>
-          Demo uses synthetic data. Decision-support and triage only. Not a diagnosis or prescription.
+          <p>Demo uses synthetic data. Decision-support and triage only. Not a diagnosis or prescription.</p>
+          <p className="mt-1 text-[11px]" style={{ color: '#94A3B8' }}>Made by Team Antardrushti</p>
         </footer>
       </div>
     </div>

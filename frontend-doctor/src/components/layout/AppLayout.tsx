@@ -297,7 +297,8 @@ export function AppLayout() {
           color: 'var(--doc-text-secondary)',
         }}
       >
-        {t('app.footerDisclaimer')}
+        <p>{t('app.footerDisclaimer')}</p>
+        <p className="mt-1 text-[11px] opacity-75">Made by Team Antardrushti</p>
       </footer>
     </div>
   );

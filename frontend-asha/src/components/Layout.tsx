@@ -240,6 +240,7 @@ export function Layout() {
           Demo uses synthetic data. Decision-support and triage only. Not a diagnosis or prescription.
         </p>
         <p className="mt-1 text-xs">{t('weightsDisclaimer')}</p>
+        <p className="mt-1 text-[11px] opacity-75">Made by Team Antardrushti</p>
       </footer>
 
       {/* Pill-Highlighted Bottom Tab Bar */}

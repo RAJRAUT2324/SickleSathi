@@ -571,6 +571,9 @@ export default function App() {
             <p>
               <strong style={{ color: '#CBD5E1' }}>{t('footerSourcesLabel')}:</strong> {t('footerSources')}
             </p>
+            <p className="text-[11px] pt-1" style={{ color: '#64748B' }}>
+              Made by Team Antardrushti
+            </p>
           </div>
         </div>
       </footer>
