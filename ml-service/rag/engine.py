@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional, Tuple
 RAG_DIR = Path(__file__).resolve().parent
 LOCAL_INDEX_PATH = RAG_DIR / "chunks_index.json"
 DEFAULT_NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
-DEFAULT_NVIDIA_MODEL = "meta/llama-3.1-8b-instruct"
+DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 AGENT_DISCLAIMER = "Decision support only. Not a diagnosis or prescription."
 
 STOPWORDS = {
@@ -348,7 +348,11 @@ def _build_template_response(
 
 
 def _resolve_llm_config() -> Tuple[str, str, str]:
-    api_key = os.getenv("LLM_API_KEY", "").strip()
+    api_key = (
+        os.getenv("LLM_API_KEY", "").strip()
+        or os.getenv("NVIDIA_API_KEY", "").strip()
+        or os.getenv("NVAPI", "").strip()
+    )
     provider = os.getenv("LLM_PROVIDER", "nvidia").strip().lower()
     base_url = os.getenv("LLM_BASE_URL", "").strip().rstrip("/")
     if not base_url and provider in ("nvidia", "nvidia_nim", "nim", "openai_compatible"):
@@ -406,6 +410,7 @@ def _call_llm(payload: Dict[str, Any], retrieved: List[Dict[str, Any]], lang: st
         "model": model,
         "temperature": 0.1,
         "max_tokens": 350,
+        "chat_template_kwargs": {"enable_thinking": False},
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
@@ -541,12 +546,16 @@ def answer_agent_question(payload: Dict[str, Any]) -> Dict[str, Any]:
         ) or "No matching guideline passages met the threshold."
 
         system_prompt = (
-            "You are SickleSathi's decision-support assistant for community health workers (ASHA). "
-            "Answer concisely (2-4 sentences) using ONLY the de-identified patient context and guideline passages. "
-            "STRICT RULES: No diagnosis, no medicine names with doses, no treatment advice, no changing the risk level. "
-            "If warning signs (fever, chest pain, breathlessness, stroke signs, severe pallor with pain, child under 2 unwell) are present, advise calling 108 and immediate referral. "
-            "Return strict JSON with keys: answer (string), citations (array of {chunkId, page}). "
-            f"Write answer in {lang_name}."
+            "You are SickleSathi's concise decision-support assistant for rural ASHA workers in Maharashtra. "
+            "Answer the EXACT question asked directly at a grade-6 reading level in MAX 3-4 short lines.\n"
+            "STRICT RULES:\n"
+            "1. Use ONLY the de-identified patient context and guideline passages.\n"
+            "2. No diagnosis, no medicine names with doses, no treatment prescriptions, never change the rule-based risk level.\n"
+            "3. Format your `answer` cleanly as:\n"
+            "   Brief Answer: <1-2 plain sentences directly answering the question>\n"
+            "   Action to Do: <1-2 concrete steps for ASHA/family; if red flag or warning sign, call 108 and refer immediately>\n"
+            "4. Return strict JSON with keys: answer (string), citations (array of {chunkId, page}). Every chunkId must be verbatim from the passages.\n"
+            f"5. Write in {lang_name}."
         )
         user_prompt = (
             f"QUESTION: {question}\n\n"
@@ -557,6 +566,7 @@ def answer_agent_question(payload: Dict[str, Any]) -> Dict[str, Any]:
             "model": model,
             "temperature": 0.15,
             "max_tokens": 350,
+            "chat_template_kwargs": {"enable_thinking": False},
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -573,15 +583,17 @@ def answer_agent_question(payload: Dict[str, Any]) -> Dict[str, Any]:
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with urllib.request.urlopen(req, timeout=14) as resp:
                 raw = json.loads(resp.read().decode("utf-8"))
-            content = str(raw["choices"][0]["message"]["content"]).strip()
+            raw_msg = raw["choices"][0]["message"]
+            content = str(raw_msg.get("content") or "").strip()
             if content.startswith("```"):
                 content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content, flags=re.IGNORECASE).strip()
-            parsed = json.loads(content)
-            ans = str(parsed.get("answer") or "").strip()
-            if ans:
-                safe_cits: List[Dict[str, Any]] = []
+            ans = ""
+            safe_cits: List[Dict[str, Any]] = []
+            try:
+                parsed = json.loads(content)
+                ans = str(parsed.get("answer") or "").strip()
                 seen = set()
                 for item in parsed.get("citations") or []:
                     if isinstance(item, dict):
@@ -595,6 +607,11 @@ def answer_agent_question(payload: Dict[str, Any]) -> Dict[str, Any]:
                                 "excerpt": _truncate_words(str(src.get("text", "")), 25),
                             })
                             seen.add(cid)
+            except Exception:
+                # If the LLM returned crisp plain text instead of strict JSON, still honor it + attach matched citations
+                ans = content[:700]
+                safe_cits = citations
+            if ans:
                 return {
                     "answer": ans,
                     "citations": safe_cits,
