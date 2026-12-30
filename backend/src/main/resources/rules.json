@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "3.0.0",
   "disclaimer": "Illustrative weights. Clinical review required.",
   "reviewStatus": "pending clinical review",
   "redFlagMessage": "Refer Immediately",
@@ -16,27 +16,6 @@
   "weatherModifierPoints": 1,
   "missionListSize": 5,
   "smsFormatVersion": "SS1",
-  "outbreakThreshold": {
-    "minCases": 3,
-    "windowHours": 48,
-    "radiusKm": 10.0,
-    "source": "Illustrative surveillance signal rule",
-    "reviewStatus": "pending clinical review"
-  },
-  "pregnancyThresholds": {
-    "systolicHighMmHg": 140,
-    "diastolicHighMmHg": 90,
-    "source": "WHO / MoHFW ANC hypertension screening threshold",
-    "reviewStatus": "pending clinical review"
-  },
-  "muacThresholds": {
-    "samMaxCm": 11.5,
-    "mamMaxCm": 12.5,
-    "minAgeMonths": 6,
-    "maxAgeMonths": 59,
-    "source": "WHO Child Growth Standards (MUAC 6-59 months)",
-    "reviewStatus": "pending clinical review"
-  },
   "thresholds": {
     "lowMax": 3,
     "moderateMax": 6,
@@ -188,28 +167,6 @@
       "category": "symptom",
       "source": "Illustrative SickleSathi weight",
       "reviewStatus": "pending clinical review"
-    },
-    {
-      "id": "muac_mam_band",
-      "label": "Child MUAC in MAM band (11.5 to < 12.5 cm)",
-      "field": "muacMam",
-      "operator": "==",
-      "value": true,
-      "points": 3,
-      "category": "child_nutrition",
-      "source": "WHO Child Growth Standards",
-      "reviewStatus": "pending clinical review"
-    },
-    {
-      "id": "muac_sam_band",
-      "label": "Child MUAC in SAM band (< 11.5 cm)",
-      "field": "muacSam",
-      "operator": "==",
-      "value": true,
-      "points": 5,
-      "category": "child_nutrition",
-      "source": "WHO Child Growth Standards",
-      "reviewStatus": "pending clinical review"
     }
   ],
   "redFlags": [
@@ -283,78 +240,6 @@
       "enabled": true,
       "pathway": "sickle_cell",
       "source": "NHLBI SCD 2014",
-      "reviewStatus": "pending clinical review"
-    },
-    {
-      "id": "pregnancy_high_bp",
-      "label": "High blood pressure in pregnancy (BP >= 140/90 mmHg)",
-      "message": "Refer Immediately",
-      "enabled": true,
-      "pathway": "pregnancy",
-      "source": "WHO / MoHFW ANC hypertension threshold",
-      "reviewStatus": "pending clinical review"
-    },
-    {
-      "id": "pregnancy_danger_headache_vision",
-      "label": "Pregnancy severe headache or visual disturbance",
-      "message": "Refer Immediately",
-      "enabled": true,
-      "pathway": "pregnancy",
-      "source": "WHO / MoHFW ANC danger signs",
-      "reviewStatus": "pending clinical review"
-    },
-    {
-      "id": "pregnancy_convulsions",
-      "label": "Convulsions in pregnancy",
-      "message": "Refer Immediately",
-      "enabled": true,
-      "pathway": "pregnancy",
-      "source": "WHO / MoHFW ANC danger signs",
-      "reviewStatus": "pending clinical review"
-    },
-    {
-      "id": "pregnancy_heavy_bleeding",
-      "label": "Heavy vaginal bleeding in pregnancy",
-      "message": "Refer Immediately",
-      "enabled": true,
-      "pathway": "pregnancy",
-      "source": "WHO / MoHFW ANC danger signs",
-      "reviewStatus": "pending clinical review"
-    },
-    {
-      "id": "pregnancy_reduced_fetal_movement",
-      "label": "Reduced fetal movement",
-      "message": "Refer Immediately",
-      "enabled": true,
-      "pathway": "pregnancy",
-      "source": "WHO / MoHFW ANC danger signs",
-      "reviewStatus": "pending clinical review"
-    },
-    {
-      "id": "sam_with_danger_signs",
-      "label": "Severe Acute Malnutrition (MUAC < 11.5 cm) with danger signs",
-      "message": "Refer Immediately",
-      "enabled": true,
-      "pathway": "child_nutrition",
-      "source": "WHO Child Growth Standards / IMNCI",
-      "reviewStatus": "pending clinical review"
-    },
-    {
-      "id": "snakebite",
-      "label": "Suspected snakebite (route to ASV-stocked facility)",
-      "message": "Refer Immediately",
-      "enabled": true,
-      "pathway": "emergency",
-      "source": "MoHFW Standard Treatment Guidelines (triage)",
-      "reviewStatus": "pending clinical review"
-    },
-    {
-      "id": "severe_dehydration",
-      "label": "Severe dehydration danger signs",
-      "message": "Refer Immediately",
-      "enabled": true,
-      "pathway": "general_fever",
-      "source": "WHO IMNCI danger signs",
       "reviewStatus": "pending clinical review"
     }
   ]
