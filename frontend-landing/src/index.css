@@ -1,24 +1,412 @@
-@import '../../shared/design-tokens.css';
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --lp-bg: #f8fafc;
+  --lp-white: #ffffff;
+  --lp-border: #cbd5e1;
+  --lp-border-soft: #e2e8f0;
+  --lp-text: #0f172a;
+  --lp-text-body: #334155;
+  --lp-text-muted: #64748b;
+
+  --lp-teal: #0f766e;
+  --lp-teal-hover: #115e59;
+  --lp-teal-tint: #f0fdfa;
+  --lp-teal-border: #99f6e4;
+
+  --lp-blue: #1d4ed8;
+  --lp-blue-hover: #1e40af;
+  --lp-blue-tint: #eff6ff;
+  --lp-blue-border: #bfdbfe;
+
+  --lp-slate: #334155;
+  --lp-slate-hover: #1e293b;
+  --lp-slate-tint: #f1f5f9;
+  --lp-slate-dark: #0f172a;
+
+  --lp-crimson: #b91c1c;
+  --lp-crimson-hover: #991b1b;
+  --lp-crimson-tint: #fef2f2;
+  --lp-crimson-border: #fecaca;
+
+  --lp-amber: #b45309;
+  --lp-amber-tint: #fffbeb;
+  --lp-amber-border: #fde68a;
+}
 
 @layer base {
   html {
     font-size: 16px;
     scroll-behavior: smooth;
+    overflow-x: hidden;
   }
 
   body {
-    font-family: var(--ss-font-body);
-    color: var(--ss-text);
-    background-color: var(--ss-bg);
-    line-height: 1.5;
+    font-family: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    color: var(--lp-text);
+    background-color: var(--lp-bg);
+    line-height: 1.55;
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4 {
-    font-family: var(--ss-font-heading);
-    color: var(--ss-text);
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
+    color: var(--lp-text);
+    letter-spacing: -0.02em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--lp-teal);
+    outline-offset: 2px;
+  }
+}
+
+/* Container helper: full-width bands with wide balanced inner content */
+.lp-container {
+  width: 100%;
+  max-width: 1280px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: clamp(1rem, 4vw, 3rem);
+  padding-right: clamp(1rem, 4vw, 3rem);
+}
+
+/* Sticky glass header */
+.lp-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  width: 100%;
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid #cbd5e1;
+  transition: box-shadow 180ms ease;
+}
+
+.lp-header--scrolled {
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+}
+
+/* Hero calm background band */
+.lp-hero-band {
+  width: 100%;
+  background: linear-gradient(180deg, #f0fdfa 0%, #f8fafc 100%);
+  border-bottom: 1px solid #e2e8f0;
+}
+
+/* Bulletproof high-contrast primary button */
+.lp-btn-primary {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 10px;
+  background-color: #0f766e !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  padding: 0 1.35rem;
+  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.25);
+  border: 1.5px solid #0f766e;
+  transition: background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.lp-btn-primary:hover {
+  background-color: #115e59 !important;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 118, 110, 0.32);
+}
+
+.lp-btn-outline {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 10px;
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  font-weight: 600;
+  padding: 0 1.25rem;
+  border: 1.5px solid #cbd5e1;
+  transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+
+.lp-btn-outline:hover {
+  border-color: #b91c1c;
+  color: #b91c1c !important;
+  background-color: #fef2f2 !important;
+}
+
+.lp-btn-emergency {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 10px;
+  background-color: #b91c1c !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  padding: 0 1.25rem;
+  border: 1.5px solid #b91c1c;
+  box-shadow: 0 4px 14px rgba(185, 28, 28, 0.22);
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.lp-btn-emergency:hover {
+  background-color: #991b1b !important;
+  transform: translateY(-1px);
+}
+
+/* Language switcher bulletproof pills */
+.lp-lang-group {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9px;
+  border: 1.5px solid #cbd5e1;
+  background-color: #f8fafc;
+  padding: 2px;
+}
+
+.lp-lang-btn {
+  min-height: 32px;
+  border-radius: 6px;
+  padding: 0 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #334155 !important;
+  background-color: transparent;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.lp-lang-btn:hover {
+  background-color: #e2e8f0;
+  color: #0f172a !important;
+}
+
+.lp-lang-btn--active {
+  background-color: #0f766e !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+.lp-lang-btn--active:hover {
+  background-color: #115e59 !important;
+  color: #ffffff !important;
+}
+
+/* Portal Workspace Cards — crisp uniform 1.5px borders + distinct 4px top stripes */
+.lp-portal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.25rem;
+  border-radius: 16px;
+  border: 1.5px solid #cbd5e1;
+  border-top-width: 4px;
+  background-color: #ffffff;
+  padding: 1.5rem;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.lp-portal-card--teal {
+  border-top-color: #0f766e;
+}
+.lp-portal-card--teal:hover {
+  transform: translateY(-4px);
+  border-color: #0f766e;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.1);
+}
+
+.lp-portal-card--blue {
+  border-top-color: #1d4ed8;
+}
+.lp-portal-card--blue:hover {
+  transform: translateY(-4px);
+  border-color: #1d4ed8;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.1);
+}
+
+.lp-portal-card--slate {
+  border-top-color: #334155;
+}
+.lp-portal-card--slate:hover {
+  transform: translateY(-4px);
+  border-color: #334155;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.1);
+}
+
+.lp-arrow-shift {
+  transition: transform 180ms ease;
+}
+
+.lp-portal-card:hover .lp-arrow-shift {
+  transform: translateX(4px);
+}
+
+/* Info / Value cards */
+.lp-info-card {
+  border-radius: 14px;
+  border: 1.5px solid #cbd5e1;
+  background-color: #ffffff;
+  padding: 1.35rem;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.lp-info-card:hover {
+  transform: translateY(-3px);
+  border-color: #0f766e;
+  box-shadow: 0 10px 24px rgba(15, 118, 110, 0.08);
+}
+
+/* Animations */
+@keyframes lpFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lp-fade-up {
+  animation: lpFadeUp 0.55s ease-out both;
+}
+
+.lp-delay-1 { animation-delay: 0.08s; }
+.lp-delay-2 { animation-delay: 0.16s; }
+.lp-delay-3 { animation-delay: 0.24s; }
+
+/* Pulsing emerald status dot */
+@keyframes lpPulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.lp-pulse-dot {
+  position: relative;
+  display: inline-flex;
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+}
+
+.lp-pulse-dot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: #10b981;
+  animation: lpPulseRing 2.4s ease-out infinite;
+}
+
+.lp-pulse-dot::after {
+  content: '';
+  position: relative;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background-color: #0f766e;
+}
+
+/* Care-mesh flowing dashed line */
+@keyframes lpDashFlow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+.lp-flow-line {
+  animation: lpDashFlow 1.4s linear infinite;
+}
+
+/* Inheritance bar animation */
+@keyframes lpBarGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.lp-bar-fill {
+  transform-origin: left center;
+  animation: lpBarGrow 0.85s ease-out both;
+}
+
+/* Responsive grids */
+.lp-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .lp-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .lp-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.lp-grid-4 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .lp-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .lp-grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .lp-fade-up,
+  .lp-pulse-dot::before,
+  .lp-flow-line,
+  .lp-bar-fill {
+    animation: none !important;
+  }
+  .lp-portal-card,
+  .lp-info-card,
+  .lp-btn-primary,
+  .lp-btn-outline,
+  .lp-btn-emergency,
+  .lp-arrow-shift {
+    transition: none !important;
+  }
+  .lp-portal-card:hover,
+  .lp-info-card:hover {
+    transform: none !important;
   }
 }

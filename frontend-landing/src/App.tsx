@@ -1,307 +1,500 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
-  CheckCircle2,
-  ClipboardList,
-  GitBranch,
+  Compass,
   HeartPulse,
-  MapPin,
-  Menu,
+  Lock,
+  Mic,
   Phone,
   ShieldCheck,
   Stethoscope,
   Users,
   WifiOff,
-  X,
 } from 'lucide-react';
-import { BrandMark, CellsIllustration } from './components/BrandMark';
+import { BrandMark, CareMeshIllustration } from './components/BrandMark';
 
-const ASHA_URL = (import.meta.env.VITE_ASHA_URL || 'http://localhost:5173/login').replace(/\/$/, '');
-const DOCTOR_URL = (import.meta.env.VITE_DOCTOR_URL || 'http://localhost:5174/login').replace(/\/$/, '');
+const ASHA_URL = (import.meta.env.VITE_ASHA_URL || 'http://127.0.0.1:5173').replace(/\/$/, '');
+const DOCTOR_URL = (import.meta.env.VITE_DOCTOR_URL || 'http://127.0.0.1:5174').replace(/\/$/, '');
+const ADMIN_URL = (import.meta.env.VITE_ADMIN_URL || `${DOCTOR_URL}/admin`).replace(/\/$/, '');
 
 export default function App() {
   const { t, i18n } = useTranslation();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const changeLang = (lang: 'en' | 'mr' | 'hi') => {
     i18n.changeLanguage(lang);
     localStorage.setItem('sicklesathi_lang', lang);
   };
 
+  const valueCards = t('valueCards', { returnObjects: true }) as { title: string; body: string }[];
   const warnings = t('warningList', { returnObjects: true }) as string[];
-  const steps = t('howSteps', { returnObjects: true }) as { title: string; body: string }[];
-  const safetyPoints = t('safetyPoints', { returnObjects: true }) as { title: string; body: string }[];
+  const valueIcons = [Compass, Activity, HeartPulse, WifiOff];
+
+  const inheritanceRows = [
+    { label: t('inheritDisease'), pct: 25, color: '#B91C1C', bg: '#FEF2F2', border: '#FECACA' },
+    { label: t('inheritCarrier'), pct: 50, color: '#B45309', bg: '#FFFBEB', border: '#FDE68A' },
+    { label: t('inheritNormal'), pct: 25, color: '#0F766E', bg: '#F0FDFA', border: '#99F6E4' },
+  ];
+
+  const currentLang = (i18n.language || 'en').slice(0, 2);
 
   return (
-    <div className="min-h-screen bg-white text-ink flex flex-col">
-      {/* 1. Sticky Top Bar */}
-      <header className="sticky top-0 z-40 border-b border-border bg-white">
-        <div className="mx-auto flex h-16 max-w-content items-center justify-between gap-4 px-4 sm:px-6">
-          <a href="#top" className="flex items-center gap-2.5 shrink-0">
-            <BrandMark size={34} />
-            <span className="font-heading text-lg font-bold tracking-tight text-ink">
+    <div className="min-h-screen w-full flex flex-col" style={{ backgroundColor: '#F8FAFC', color: '#0F172A' }}>
+      {/* 1. Full-Width Sticky Header */}
+      <header className={`lp-header ${scrolled ? 'lp-header--scrolled' : ''}`}>
+        <div className="lp-container flex h-16 items-center justify-between gap-2 sm:gap-4">
+          <a href="#top" className="flex items-center gap-2 shrink-0">
+            <BrandMark size={32} />
+            <span className="font-heading text-base sm:text-lg font-bold tracking-tight whitespace-nowrap" style={{ color: '#0F172A' }}>
               {t('brand')}
             </span>
           </a>
 
-          <nav className="hidden lg:flex items-center gap-6" aria-label="Primary">
-            <a href="#about" className="ss-transition text-sm font-medium text-ink-secondary hover:text-brand">
-              {t('navAbout')}
+          <nav aria-label="Sections" className="hidden lg:flex items-center gap-6">
+            <a href="#portals" className="text-sm font-semibold hover:text-[#0F766E] transition-colors whitespace-nowrap" style={{ color: '#334155' }}>
+              {t('portalsTitle')}
             </a>
-            <a href="#warnings" className="ss-transition text-sm font-medium text-ink-secondary hover:text-brand">
-              {t('navWarnings')}
-            </a>
-            <a href="#how-it-works" className="ss-transition text-sm font-medium text-ink-secondary hover:text-brand">
+            <a href="#features" className="text-sm font-semibold hover:text-[#0F766E] transition-colors whitespace-nowrap" style={{ color: '#334155' }}>
               {t('navHow')}
             </a>
-            <a href="#safety" className="ss-transition text-sm font-medium text-ink-secondary hover:text-brand">
-              {t('navSafety')}
+            <a href="#about" className="text-sm font-semibold hover:text-[#0F766E] transition-colors whitespace-nowrap" style={{ color: '#334155' }}>
+              {t('navAbout')}
+            </a>
+            <a href="#warnings" className="text-sm font-semibold hover:text-[#B91C1C] transition-colors whitespace-nowrap" style={{ color: '#334155' }}>
+              {t('navWarnings')}
             </a>
           </nav>
 
-          <div className="hidden md:flex items-center gap-3">
-            <div className="flex items-center rounded-control border border-border bg-surface p-0.5" role="group" aria-label="Language">
-              {(['en', 'mr', 'hi'] as const).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => changeLang(lang)}
-                  className={`ss-transition min-h-[34px] rounded-[6px] px-2.5 text-sm font-medium leading-snug ${
-                    i18n.language === lang ? 'bg-brand text-white' : 'text-ink-secondary hover:text-ink'
-                  }`}
-                >
-                  {lang === 'en' ? 'EN' : lang === 'mr' ? 'मराठी' : 'हिंदी'}
-                </button>
-              ))}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="lp-lang-group" role="group" aria-label="Language">
+              {(['en', 'mr', 'hi'] as const).map((lang) => {
+                const active = currentLang === lang;
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => changeLang(lang)}
+                    aria-pressed={active}
+                    className={`lp-lang-btn ${active ? 'lp-lang-btn--active' : ''}`}
+                  >
+                    {lang === 'en' ? 'EN' : lang === 'mr' ? 'मराठी' : 'हिंदी'}
+                  </button>
+                );
+              })}
             </div>
+
             <a
-              href={ASHA_URL}
-              className="ss-transition inline-flex min-h-[44px] items-center justify-center rounded-control border border-brand bg-white px-3.5 text-sm font-semibold text-brand hover:bg-brand-tint whitespace-nowrap"
+              href="tel:108"
+              style={{
+                border: '1.5px solid #B91C1C',
+                color: '#B91C1C',
+                backgroundColor: '#FFFFFF',
+                minHeight: '36px',
+              }}
+              className="inline-flex items-center gap-1.5 rounded-[8px] px-2.5 sm:px-3 text-xs sm:text-sm font-bold whitespace-nowrap hover:bg-[#FEF2F2] transition-colors"
             >
-              {t('ashaLoginBtn')}
-            </a>
-            <a
-              href={DOCTOR_URL}
-              className="ss-transition inline-flex min-h-[44px] items-center justify-center rounded-control bg-brand px-3.5 text-sm font-semibold text-white hover:bg-brand-hover whitespace-nowrap"
-            >
-              {t('doctorLoginBtn')}
+              <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('emergencyBtn')}</span>
+              <span className="sm:hidden">108</span>
             </a>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setMenuOpen((o) => !o)}
-            className="md:hidden inline-flex h-11 w-11 items-center justify-center rounded-control border border-border text-ink"
-            aria-label={menuOpen ? t('closeMenu') : t('openMenu')}
-          >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
         </div>
-
-        {/* Mobile menu */}
-        {menuOpen && (
-          <div className="md:hidden border-t border-border bg-white px-4 py-4 space-y-4">
-            <div className="flex flex-col gap-2">
-              <a href="#about" onClick={() => setMenuOpen(false)} className="py-2 text-base font-medium text-ink">
-                {t('navAbout')}
-              </a>
-              <a href="#warnings" onClick={() => setMenuOpen(false)} className="py-2 text-base font-medium text-ink">
-                {t('navWarnings')}
-              </a>
-              <a href="#how-it-works" onClick={() => setMenuOpen(false)} className="py-2 text-base font-medium text-ink">
-                {t('navHow')}
-              </a>
-              <a href="#safety" onClick={() => setMenuOpen(false)} className="py-2 text-base font-medium text-ink">
-                {t('navSafety')}
-              </a>
-            </div>
-            <div className="flex gap-1.5">
-              {(['en', 'mr', 'hi'] as const).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => changeLang(lang)}
-                  className={`min-h-[44px] flex-1 rounded-control border text-sm font-medium ${
-                    i18n.language === lang ? 'border-brand bg-brand text-white' : 'border-border bg-surface text-ink'
-                  }`}
-                >
-                  {lang === 'en' ? 'English' : lang === 'mr' ? 'मराठी' : 'हिंदी'}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-col gap-2">
-              <a href={ASHA_URL} className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-brand px-4 font-semibold text-brand">
-                {t('ashaLoginBtn')}
-              </a>
-              <a href={DOCTOR_URL} className="inline-flex min-h-[44px] items-center justify-center rounded-control bg-brand px-4 font-semibold text-white">
-                {t('doctorLoginBtn')}
-              </a>
-            </div>
-          </div>
-        )}
       </header>
 
-      <main id="top" className="flex-1">
-        {/* 2. Hero */}
-        <section className="border-b border-border bg-surface">
-          <div className="mx-auto max-w-content px-4 sm:px-6 py-12 sm:py-16">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-              <div className="lg:col-span-7 space-y-6">
-                <p className="inline-flex items-center rounded-full bg-brand-tint px-3.5 py-1 text-sm font-semibold text-brand">
-                  {t('heroEyebrow')}
-                </p>
-                <h1 className="font-heading text-3xl sm:text-[36px] font-bold leading-[1.2] tracking-tight text-ink">
-                  {t('heroTitle')}
-                </h1>
-                <p className="text-base sm:text-lg text-ink-secondary leading-relaxed max-w-2xl">
-                  {t('heroSub')}
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                  <div className="rounded-card border border-border bg-white p-5 shadow-card flex flex-col justify-between gap-4">
-                    <div className="space-y-2.5">
-                      <div className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-tint text-brand">
-                        <Users className="h-5 w-5" />
-                      </div>
-                      <h2 className="font-heading text-[18px] font-bold text-ink">{t('roleAshaTitle')}</h2>
-                      <p className="text-sm text-ink-secondary leading-relaxed">{t('roleAshaDesc')}</p>
-                    </div>
-                    <a
-                      href={ASHA_URL}
-                      className="ss-transition inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control border border-brand bg-white px-4 font-semibold text-brand hover:bg-brand-tint"
-                    >
-                      {t('loginAction')}
-                      <ArrowRight className="h-4 w-4" />
-                    </a>
-                  </div>
-
-                  <div className="rounded-card border border-border bg-white p-5 shadow-card flex flex-col justify-between gap-4">
-                    <div className="space-y-2.5">
-                      <div className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-tint text-brand">
-                        <Stethoscope className="h-5 w-5" />
-                      </div>
-                      <h2 className="font-heading text-[18px] font-bold text-ink">{t('roleDoctorTitle')}</h2>
-                      <p className="text-sm text-ink-secondary leading-relaxed">{t('roleDoctorDesc')}</p>
-                    </div>
-                    <a
-                      href={DOCTOR_URL}
-                      className="ss-transition inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control bg-brand px-4 font-semibold text-white hover:bg-brand-hover"
-                    >
-                      {t('loginAction')}
-                      <ArrowRight className="h-4 w-4" />
-                    </a>
-                  </div>
-
-                  <div className="rounded-card border border-border bg-white p-5 shadow-card flex flex-col justify-between gap-4">
-                    <div className="space-y-2.5">
-                      <div className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-tint text-brand">
-                        <ShieldCheck className="h-5 w-5" />
-                      </div>
-                      <h2 className="font-heading text-[18px] font-bold text-ink">{t('roleAdminTitle')}</h2>
-                      <p className="text-sm text-ink-secondary leading-relaxed">{t('roleAdminDesc')}</p>
-                    </div>
-                    <a
-                      href={DOCTOR_URL}
-                      className="ss-transition inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control border border-border bg-surface px-4 font-semibold text-ink hover:border-brand hover:text-brand"
-                    >
-                      {t('adminLoginBtn')}
-                      <ArrowRight className="h-4 w-4" />
-                    </a>
-                  </div>
-                </div>
+      <main id="top" className="flex-1 w-full">
+        {/* 2. Full-Width Hero Band */}
+        <section className="lp-hero-band py-12 sm:py-16 lg:py-20">
+          <div className="lp-container grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="lg:col-span-6 space-y-5 lp-fade-up">
+              <div
+                className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-semibold"
+                style={{
+                  backgroundColor: '#CCFBF1',
+                  border: '1px solid #5EEAD4',
+                  color: '#0F766E',
+                }}
+              >
+                <span className="lp-pulse-dot" aria-hidden="true" />
+                <span>{t('heroBadge')}</span>
               </div>
 
-              <div className="lg:col-span-5 flex justify-center">
-                <CellsIllustration />
+              <h1
+                className="font-heading text-3xl sm:text-4xl lg:text-[42px] font-bold leading-[1.16]"
+                style={{ color: '#0F172A' }}
+              >
+                {t('heroTitle')}
+              </h1>
+
+              <p className="text-base sm:text-lg leading-relaxed max-w-xl" style={{ color: '#475569' }}>
+                {t('heroSub')}
+              </p>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+                <a href="#portals" className="lp-btn-primary w-full sm:w-auto">
+                  <span>{t('openPortalsCta')}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </a>
+                <a href="#warnings" className="lp-btn-outline w-full sm:w-auto">
+                  <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: '#B91C1C' }} aria-hidden="true" />
+                  <span>{t('navWarnings')}</span>
+                </a>
+              </div>
+
+              {/* Subtle Reassuring At-a-Glance Strip */}
+              <div
+                className="grid grid-cols-3 gap-3 pt-4"
+                style={{ borderTop: '1px solid #CBD5E1' }}
+              >
+                <div>
+                  <p className="font-heading text-xl font-bold" style={{ color: '#0F766E' }}>5</p>
+                  <p className="text-xs font-medium" style={{ color: '#475569' }}>Vidarbha &amp; Melghat Districts</p>
+                </div>
+                <div>
+                  <p className="font-heading text-xl font-bold" style={{ color: '#1D4ED8' }}>12</p>
+                  <p className="text-xs font-medium" style={{ color: '#475569' }}>Routed Health Facilities</p>
+                </div>
+                <div>
+                  <p className="font-heading text-xl font-bold" style={{ color: '#334155' }}>EN/मराठी/हिंदी</p>
+                  <p className="text-xs font-medium" style={{ color: '#475569' }}>Voice &amp; Read-Aloud</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Visual Trust Card */}
+            <div className="lg:col-span-6 lp-fade-up lp-delay-1">
+              <div
+                className="rounded-[16px] p-4 sm:p-6 space-y-4"
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  border: '1.5px solid #CBD5E1',
+                  boxShadow: '0 8px 28px rgba(15, 23, 42, 0.06)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 pb-1">
+                  <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#0F766E' }}>
+                    {t('navHow')}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                    style={{ backgroundColor: '#F0FDFA', color: '#0F766E', border: '1px solid #99F6E4' }}
+                  >
+                    <span className="lp-pulse-dot" style={{ width: '7px', height: '7px' }} aria-hidden="true" />
+                    {t('trustOffline')}
+                  </span>
+                </div>
+
+                <CareMeshIllustration
+                  householdLabel={t('meshHousehold')}
+                  phcLabel={t('meshPhc')}
+                  hospitalLabel={t('meshHospital')}
+                  captionLabel={t('meshCaption')}
+                />
+
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {[
+                    { icon: WifiOff, text: t('trustOffline') },
+                    { icon: Mic, text: t('trustVoice') },
+                    { icon: Lock, text: t('trustPrivacy') },
+                  ].map(({ icon: Icon, text }) => (
+                    <span
+                      key={text}
+                      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
+                      style={{
+                        backgroundColor: '#F8FAFC',
+                        border: '1px solid #CBD5E1',
+                        color: '#334155',
+                      }}
+                    >
+                      <Icon className="h-3.5 w-3.5" style={{ color: '#0F766E' }} aria-hidden="true" />
+                      {text}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 3. Understanding sickle cell disease */}
-        <section id="about" className="mx-auto max-w-content px-4 sm:px-6 py-16">
-          <h2 className="ss-heading-accent font-heading text-[28px] font-bold text-ink mb-8">
-            {t('aboutTitle')}
-          </h2>
+        {/* 3. Full-Width Workspace Cards Band (#FFFFFF) */}
+        <section
+          id="portals"
+          className="w-full py-16 sm:py-20 scroll-mt-16"
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderBottom: '1px solid #E2E8F0',
+          }}
+        >
+          <div className="lp-container space-y-8">
+            <div className="max-w-2xl space-y-2">
+              <span
+                className="inline-block rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-wider"
+                style={{ backgroundColor: '#F0FDFA', color: '#0F766E', border: '1px solid #99F6E4' }}
+              >
+                Role-Protected Workspaces
+              </span>
+              <h2 className="font-heading text-2xl sm:text-3xl font-bold" style={{ color: '#0F172A' }}>
+                {t('portalsTitle')}
+              </h2>
+              <p className="text-sm sm:text-base" style={{ color: '#475569' }}>
+                {t('portalsSub')}
+              </p>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <article className="rounded-card border border-border bg-white p-6 shadow-card space-y-3">
-              <div className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-tint text-brand">
-                <HeartPulse className="h-5 w-5" />
-              </div>
-              <h3 className="font-heading text-[18px] font-bold">{t('aboutWhatTitle')}</h3>
-              <p className="text-base text-ink-secondary leading-relaxed">{t('aboutWhatBody')}</p>
-            </article>
-
-            <article className="rounded-card border border-border bg-white p-6 shadow-card space-y-4">
-              <div className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-tint text-brand">
-                <GitBranch className="h-5 w-5" />
-              </div>
-              <h3 className="font-heading text-[18px] font-bold">{t('aboutInheritTitle')}</h3>
-              <p className="text-sm text-ink-secondary leading-relaxed">{t('aboutInheritBody')}</p>
-              <div className="rounded-control border border-border bg-surface p-3 space-y-2">
-                <p className="text-xs font-semibold text-ink-secondary text-center">{t('inheritParents')}</p>
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-control border border-red-200 bg-risk-highBg p-2">
-                    <div className="font-heading text-lg font-bold text-risk-redflag">25%</div>
-                    <div className="text-xs font-medium text-ink">{t('inheritDisease')}</div>
+            <div className="lp-grid-3">
+              {/* ASHA Worker Card — Teal stripe */}
+              <a href={ASHA_URL} className="lp-portal-card lp-portal-card--teal lp-fade-up lp-delay-1">
+                <div className="space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <div
+                      className="inline-flex h-12 w-12 items-center justify-center rounded-[10px]"
+                      style={{ backgroundColor: '#F0FDFA', border: '1px solid #99F6E4', color: '#0F766E' }}
+                    >
+                      <Users className="h-6 w-6" aria-hidden="true" />
+                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full" style={{ backgroundColor: '#F0FDFA', color: '#0F766E' }}>
+                      PWA · Mobile
+                    </span>
                   </div>
-                  <div className="rounded-control border border-amber-200 bg-risk-moderateBg p-2">
-                    <div className="font-heading text-lg font-bold text-risk-moderate">50%</div>
-                    <div className="text-xs font-medium text-ink">{t('inheritCarrier')}</div>
-                  </div>
-                  <div className="rounded-control border border-green-200 bg-risk-lowBg p-2">
-                    <div className="font-heading text-lg font-bold text-risk-low">25%</div>
-                    <div className="text-xs font-medium text-ink">{t('inheritNormal')}</div>
-                  </div>
+                  <h3 className="font-heading text-xl font-bold" style={{ color: '#0F172A' }}>
+                    {t('roleAshaTitle')}
+                  </h3>
+                  <p className="text-sm leading-relaxed" style={{ color: '#475569' }}>
+                    {t('roleAshaDesc')}
+                  </p>
                 </div>
-              </div>
-            </article>
+                <span className="inline-flex items-center gap-1.5 text-sm font-bold pt-2" style={{ color: '#0F766E', borderTop: '1px solid #E2E8F0' }}>
+                  <span>{t('roleAshaCta')}</span>
+                  <ArrowRight className="lp-arrow-shift h-4 w-4" aria-hidden="true" />
+                </span>
+              </a>
 
-            <article className="rounded-card border border-border bg-white p-6 shadow-card space-y-3">
-              <div className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-tint text-brand">
-                <MapPin className="h-5 w-5" />
-              </div>
-              <h3 className="font-heading text-[18px] font-bold">{t('aboutVidarbhaTitle')}</h3>
-              <p className="text-base text-ink-secondary leading-relaxed">{t('aboutVidarbhaBody')}</p>
-            </article>
+              {/* Clinic Staff (PHC / Doctor) Card — Deep Slate Blue stripe */}
+              <a href={DOCTOR_URL} className="lp-portal-card lp-portal-card--blue lp-fade-up lp-delay-2">
+                <div className="space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <div
+                      className="inline-flex h-12 w-12 items-center justify-center rounded-[10px]"
+                      style={{ backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', color: '#1D4ED8' }}
+                    >
+                      <Stethoscope className="h-6 w-6" aria-hidden="true" />
+                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full" style={{ backgroundColor: '#EFF6FF', color: '#1D4ED8' }}>
+                      PHC · Doctor
+                    </span>
+                  </div>
+                  <h3 className="font-heading text-xl font-bold" style={{ color: '#0F172A' }}>
+                    {t('roleDoctorTitle')}
+                  </h3>
+                  <p className="text-sm leading-relaxed" style={{ color: '#475569' }}>
+                    {t('roleDoctorDesc')}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-sm font-bold pt-2" style={{ color: '#1D4ED8', borderTop: '1px solid #E2E8F0' }}>
+                  <span>{t('roleDoctorCta')}</span>
+                  <ArrowRight className="lp-arrow-shift h-4 w-4" aria-hidden="true" />
+                </span>
+              </a>
+
+              {/* District Admin Card — Charcoal Slate stripe */}
+              <a href={ADMIN_URL} className="lp-portal-card lp-portal-card--slate lp-fade-up lp-delay-3">
+                <div className="space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <div
+                      className="inline-flex h-12 w-12 items-center justify-center rounded-[10px]"
+                      style={{ backgroundColor: '#F1F5F9', border: '1px solid #CBD5E1', color: '#334155' }}
+                    >
+                      <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full" style={{ backgroundColor: '#F1F5F9', color: '#334155' }}>
+                      District Ops
+                    </span>
+                  </div>
+                  <h3 className="font-heading text-xl font-bold" style={{ color: '#0F172A' }}>
+                    {t('roleAdminTitle')}
+                  </h3>
+                  <p className="text-sm leading-relaxed" style={{ color: '#475569' }}>
+                    {t('roleAdminDesc')}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-sm font-bold pt-2" style={{ color: '#334155', borderTop: '1px solid #E2E8F0' }}>
+                  <span>{t('roleAdminCta')}</span>
+                  <ArrowRight className="lp-arrow-shift h-4 w-4" aria-hidden="true" />
+                </span>
+              </a>
+            </div>
           </div>
         </section>
 
-        {/* 4. Warning signs */}
-        <section id="warnings" className="bg-surface border-y border-border">
-          <div className="mx-auto max-w-content px-4 sm:px-6 py-16">
-            <div className="rounded-card border-2 border-risk-redflag bg-white p-6 sm:p-8 shadow-card space-y-6">
+        {/* 4. Full-Width Value Blocks Band (#F8FAFC) */}
+        <section
+          id="features"
+          className="w-full py-16 sm:py-20 scroll-mt-16"
+          style={{ backgroundColor: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}
+        >
+          <div className="lp-container space-y-8">
+            <div className="max-w-2xl space-y-2">
+              <h2 className="font-heading text-2xl sm:text-3xl font-bold" style={{ color: '#0F172A' }}>
+                {t('valuesTitle')}
+              </h2>
+              <p className="text-sm sm:text-base" style={{ color: '#475569' }}>
+                {t('valuesSub')}
+              </p>
+            </div>
+
+            <div className="lp-grid-4">
+              {valueCards.map((card, idx) => {
+                const Icon = valueIcons[idx] || ShieldCheck;
+                return (
+                  <article key={card.title} className="lp-info-card space-y-3">
+                    <div
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-[10px]"
+                      style={{ backgroundColor: '#F0FDFA', border: '1px solid #99F6E4', color: '#0F766E' }}
+                    >
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <h3 className="font-heading text-base font-bold leading-snug" style={{ color: '#0F172A' }}>
+                      {card.title}
+                    </h3>
+                    <p className="text-sm leading-relaxed" style={{ color: '#475569' }}>
+                      {card.body}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* 5. Full-Width Inheritance Band (#FFFFFF) */}
+        <section
+          id="about"
+          className="w-full py-16 sm:py-20 scroll-mt-16"
+          style={{ backgroundColor: '#FFFFFF', borderBottom: '1px solid #E2E8F0' }}
+        >
+          <div className="lp-container">
+            <div
+              className="rounded-[16px] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
+              style={{
+                backgroundColor: '#F8FAFC',
+                border: '1.5px solid #CBD5E1',
+                boxShadow: '0 4px 16px rgba(15, 23, 42, 0.04)',
+              }}
+            >
+              <div className="lg:col-span-5 space-y-3">
+                <span
+                  className="inline-flex rounded-full px-3 py-1 text-xs font-bold"
+                  style={{ backgroundColor: '#F0FDFA', color: '#0F766E', border: '1px solid #99F6E4' }}
+                >
+                  {t('inheritParents')}
+                </span>
+                <h2 className="font-heading text-2xl sm:text-3xl font-bold" style={{ color: '#0F172A' }}>
+                  {t('aboutTitle')}
+                </h2>
+                <p className="text-sm sm:text-base leading-relaxed" style={{ color: '#475569' }}>
+                  {t('aboutInheritBody')}
+                </p>
+                <p className="text-xs leading-relaxed pt-1" style={{ color: '#64748B' }}>
+                  {t('inheritNote')}
+                </p>
+              </div>
+
+              <div className="lg:col-span-7 space-y-4">
+                {inheritanceRows.map((row, idx) => (
+                  <div
+                    key={row.label}
+                    className="rounded-[12px] p-4 space-y-2"
+                    style={{ backgroundColor: '#FFFFFF', border: `1.5px solid ${row.border}` }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="inline-flex items-center gap-2 font-semibold" style={{ color: '#0F172A' }}>
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: row.color }} aria-hidden="true" />
+                        {row.label}
+                      </span>
+                      <span className="font-heading text-lg font-bold" style={{ color: row.color }}>
+                        {row.pct}%
+                      </span>
+                    </div>
+                    <div
+                      className="h-3 w-full overflow-hidden rounded-full"
+                      style={{ backgroundColor: row.bg, border: `1px solid ${row.border}` }}
+                    >
+                      <div
+                        className="lp-bar-fill h-full rounded-full"
+                        style={{
+                          width: `${row.pct}%`,
+                          backgroundColor: row.color,
+                          animationDelay: `${idx * 120}ms`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. Full-Width Emergency Warning Signs Band (#F8FAFC) */}
+        <section id="warnings" className="w-full py-16 sm:py-20 scroll-mt-16" style={{ backgroundColor: '#F8FAFC' }}>
+          <div className="lp-container">
+            <div
+              className="rounded-[16px] p-6 sm:p-8 space-y-6"
+              style={{
+                backgroundColor: '#FFFFFF',
+                border: '1.5px solid #FECACA',
+                borderLeft: '6px solid #B91C1C',
+                boxShadow: '0 6px 20px rgba(185, 28, 28, 0.06)',
+              }}
+            >
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="h-7 w-7 text-risk-redflag shrink-0 mt-0.5" />
+                <div className="flex items-start gap-3.5">
+                  <div
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] shrink-0"
+                    style={{ backgroundColor: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C' }}
+                  >
+                    <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+                  </div>
                   <div>
-                    <h2 className="font-heading text-[22px] sm:text-[28px] font-bold text-risk-redflag">
+                    <h2 className="font-heading text-xl sm:text-2xl font-bold" style={{ color: '#0F172A' }}>
                       {t('warningTitle')}
                     </h2>
-                    <p className="mt-1 text-base font-medium text-ink">
+                    <p className="mt-1 text-sm" style={{ color: '#475569' }}>
                       {t('warningEmergency')}
                     </p>
                   </div>
                 </div>
-                <a
-                  href="tel:108"
-                  className="ss-transition inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-risk-redflag px-5 font-semibold text-white hover:bg-red-800 shrink-0"
-                >
-                  <Phone className="h-4 w-4" />
-                  {t('call108')}
+
+                <a href="tel:108" className="lp-btn-emergency w-full sm:w-auto shrink-0">
+                  <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('call108')}</span>
                 </a>
               </div>
 
-              <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <ul className="lp-grid-3">
                 {warnings.map((item) => (
                   <li
                     key={item}
-                    className="flex items-start gap-2.5 rounded-control border border-red-200 bg-risk-redflagBg px-3.5 py-2.5 text-base font-medium text-ink"
+                    className="flex items-start gap-2.5 rounded-[10px] px-4 py-3 text-sm font-medium"
+                    style={{
+                      backgroundColor: '#FEF2F2',
+                      border: '1px solid #FECACA',
+                      color: '#0F172A',
+                    }}
                   >
-                    <span className="mt-2 h-2 w-2 rounded-full bg-risk-redflag shrink-0" aria-hidden="true" />
+                    <span
+                      className="mt-1.5 h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: '#B91C1C' }}
+                      aria-hidden="true"
+                    />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -309,66 +502,76 @@ export default function App() {
             </div>
           </div>
         </section>
-
-        {/* 5. How SickleSathi helps */}
-        <section id="how-it-works" className="mx-auto max-w-content px-4 sm:px-6 py-16">
-          <h2 className="ss-heading-accent font-heading text-[28px] font-bold text-ink mb-8">
-            {t('howTitle')}
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {steps.map((step, idx) => (
-              <div key={step.title} className="rounded-card border border-border bg-white p-6 shadow-card space-y-3">
-                <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-brand-tint font-heading text-base font-bold text-brand">
-                  {idx + 1}
-                </div>
-                <h3 className="font-heading text-[18px] font-bold leading-snug">{step.title}</h3>
-                <p className="text-sm text-ink-secondary leading-relaxed">{step.body}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* 6. Built for safety */}
-        <section id="safety" className="border-t border-border bg-surface">
-          <div className="mx-auto max-w-content px-4 sm:px-6 py-16">
-            <h2 className="ss-heading-accent font-heading text-[28px] font-bold text-ink mb-8">
-              {t('safetyTitle')}
-            </h2>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[ClipboardList, ShieldCheck, WifiOff].map((Icon, idx) => (
-                <div key={safetyPoints[idx].title} className="rounded-card border border-border bg-white p-6 shadow-card space-y-3">
-                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-control bg-brand-tint text-brand">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <h3 className="font-heading text-[18px] font-bold">{safetyPoints[idx].title}</h3>
-                  <p className="text-base text-ink-secondary leading-relaxed">{safetyPoints[idx].body}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
       </main>
 
-      {/* 7. Footer */}
-      <footer className="border-t border-border bg-white">
-        <div className="mx-auto max-w-content px-4 sm:px-6 py-10 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5">
-              <BrandMark size={28} />
-              <span className="font-heading text-base font-bold text-ink">{t('brand')}</span>
+      {/* 7. Full-Width Structured Dark Slate Footer (#0F172A) */}
+      <footer className="w-full" style={{ backgroundColor: '#0F172A', color: '#E2E8F0', borderTop: '1px solid #1E293B' }}>
+        <div className="lp-container py-12 space-y-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-5 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <BrandMark size={30} />
+                <span className="font-heading text-lg font-bold" style={{ color: '#FFFFFF' }}>
+                  {t('brand')}
+                </span>
+              </div>
+              <p className="text-sm leading-relaxed max-w-sm" style={{ color: '#94A3B8' }}>
+                {t('footerTagline')}
+              </p>
             </div>
-            <div className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-secondary">
-              <CheckCircle2 className="h-4 w-4 text-brand" />
-              {t('footerTeamLabel')}: {t('footerTeam')}
+
+            <div className="lg:col-span-3 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider" style={{ color: '#5EEAD4' }}>
+                {t('portalsTitle')}
+              </p>
+              <ul className="space-y-1.5 text-sm">
+                <li>
+                  <a href={ASHA_URL} className="hover:underline" style={{ color: '#CBD5E1' }}>
+                    {t('roleAshaTitle')}
+                  </a>
+                </li>
+                <li>
+                  <a href={DOCTOR_URL} className="hover:underline" style={{ color: '#CBD5E1' }}>
+                    {t('roleDoctorTitle')}
+                  </a>
+                </li>
+                <li>
+                  <a href={ADMIN_URL} className="hover:underline" style={{ color: '#CBD5E1' }}>
+                    {t('roleAdminTitle')}
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div className="lg:col-span-4 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider" style={{ color: '#FCA5A5' }}>
+                {t('emergencyBtn')}
+              </p>
+              <p className="text-sm" style={{ color: '#CBD5E1' }}>
+                {t('warningEmergency')}
+              </p>
+              <a
+                href="tel:108"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-[8px] px-3.5 text-sm font-bold"
+                style={{ backgroundColor: '#B91C1C', color: '#FFFFFF' }}
+              >
+                <Phone className="h-4 w-4" aria-hidden="true" />
+                <span>{t('call108')}</span>
+              </a>
             </div>
           </div>
 
-          <p className="text-sm font-semibold text-ink">{t('footerDisclaimer')}</p>
-          <p className="text-sm text-ink-secondary">
-            <span className="font-semibold text-ink">{t('footerSourcesLabel')}:</span> {t('footerSources')}
-          </p>
+          <div
+            className="pt-6 flex flex-col gap-2 text-xs"
+            style={{ borderTop: '1px solid #1E293B', color: '#94A3B8' }}
+          >
+            <p className="text-sm font-semibold" style={{ color: '#F8FAFC' }}>
+              {t('footerDisclaimer')}
+            </p>
+            <p>
+              <strong style={{ color: '#CBD5E1' }}>{t('footerSourcesLabel')}:</strong> {t('footerSources')}
+            </p>
+          </div>
         </div>
       </footer>
     </div>
