@@ -306,4 +306,47 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+
+  async checkDuplicate(payload: {
+    name: string;
+    village: string;
+    age: number;
+  }): Promise<Array<{ id: string; syntheticId: string; name: string; village: string; age: number; similarity: number }>> {
+    return apiFetch('/patients/check-duplicate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getAshaUsers(village?: string): Promise<Array<{ id: string; username: string; name: string; village?: string; district?: string; phc?: string }>> {
+    const qs = village ? `?village=${encodeURIComponent(village)}` : '';
+    return apiFetch(`/users/asha${qs}`);
+  },
+
+  async createPatient(payload: {
+    name: string;
+    age: number;
+    sex: 'F' | 'M' | 'O';
+    district: string;
+    village: string;
+    phone?: string;
+    genotype: 'SS' | 'SC' | 'Sbeta0' | 'Carrier' | 'Unknown';
+    onHydroxyurea: boolean;
+    isPregnant: boolean;
+    priorCrises12m: number;
+    lastVisitDate?: string;
+    abhaId?: string;
+    provisionalId?: string;
+    householdId?: string;
+    newHousehold?: { headName: string; village: string; district: string };
+    assignedAsha?: string;
+    phc?: string;
+    careConsentGranted: boolean;
+    geneticConsentGranted: boolean;
+  }): Promise<{ id: string; syntheticId: string; name: string }> {
+    return apiFetch('/patients', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };

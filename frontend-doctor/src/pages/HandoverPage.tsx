@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   CalendarClock,
@@ -11,14 +11,18 @@ import {
   FileText,
   Lock,
   OctagonAlert,
+  Plus,
   Printer,
   Search,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api, getAuthToken } from '@/lib/api';
+import { type CreatePatientResponse } from '@/api/adminApi';
 import { useAuth } from '@/lib/auth';
+import { RegisterPatientDialog } from '@/components/RegisterPatientDialog';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import {
   getDoctorPatientState,
@@ -52,9 +56,12 @@ const STATUS_BUTTONS: { key: VisitMeetStatus; labelKey: string; fallback: string
 export function HandoverPage() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get('patientId') || '';
   const shouldAutoPrint = searchParams.get('print') === '1';
+  const [addPatientOpen, setAddPatientOpen] = useState(false);
+  const [createdPatient, setCreatedPatient] = useState<CreatePatientResponse | null>(null);
 
   const doctorName = user?.name || user?.username || 'Dr. Rajesh Kulkarni';
 
@@ -244,16 +251,72 @@ export function HandoverPage() {
             {t('visitWs.pageSubtitle', 'Review patient history, mark ASHA referrals as seen, write a printable visit note, and schedule the next meetup.')}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          disabled={!handover}
-          className="doc-btn-primary text-sm shrink-0"
-        >
-          <Printer className="h-4 w-4" aria-hidden="true" />
-          <span>{t('visitWs.printSummary', 'Print Visit Summary')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {(user?.role === 'DOCTOR' || user?.role === 'ADMIN') && (
+            <button
+              type="button"
+              onClick={() => setAddPatientOpen(true)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] px-3.5 text-sm font-bold shrink-0"
+              style={{ backgroundColor: 'var(--doc-surface)', border: '1.5px solid var(--doc-primary)', color: 'var(--doc-primary)' }}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>{t('adminPortal.addPatientBtn', 'Add Patient')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => window.print()}
+            disabled={!handover}
+            className="doc-btn-primary text-sm shrink-0"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            <span>{t('visitWs.printSummary', 'Print Visit Summary')}</span>
+          </button>
+        </div>
       </div>
+
+      {createdPatient && (
+        <div
+          role="status"
+          className="no-print flex flex-wrap items-center justify-between gap-2 rounded-[12px] px-4 py-3 text-sm font-semibold"
+          style={{ backgroundColor: 'var(--doc-primary-tint)', border: '1.5px solid #99F6E4', color: 'var(--doc-primary)' }}
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {t('adminPortal.patientSavedSuccess', {
+                name: createdPatient.name,
+                id: createdPatient.syntheticId,
+                defaultValue: `Registered ${createdPatient.name} (${createdPatient.syntheticId}) in MongoDB.`,
+              })}
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSearchParams({ patientId: createdPatient.id })}
+              className="underline font-bold"
+              style={{ color: 'var(--doc-primary)' }}
+            >
+              {t('adminPortal.viewNewPatient', 'View patient record →')}
+            </button>
+            <button type="button" onClick={() => setCreatedPatient(null)} aria-label="Dismiss" className="p-0.5 rounded hover:opacity-75">
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <RegisterPatientDialog
+        open={addPatientOpen}
+        onOpenChange={setAddPatientOpen}
+        onCreated={(saved) => {
+          setCreatedPatient(saved);
+          void queryClient.invalidateQueries({ queryKey: ['doctor-patients-search'] });
+          void queryClient.invalidateQueries({ queryKey: ['admin-districts'] });
+          setSearchParams({ patientId: saved.id });
+        }}
+      />
 
       {/* Patient Search Card (screen only) */}
       <div className="no-print doc-card p-4 space-y-3.5">

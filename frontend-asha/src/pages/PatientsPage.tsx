@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, Lock, PlusCircle, Search, Users } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Lock, Plus, PlusCircle, Search, Users, X } from 'lucide-react';
 import { api, getStoredAuth } from '../lib/api';
 import { PatientListItem } from '../types';
 import { AlertBox, EmptyState, Skeleton } from '../components/ui';
+import { RegisterPatientModal } from '../components/RegisterPatientModal';
 
 type QuickFilter = 'ALL' | 'RED_FLAG' | 'PREGNANT' | 'HIGH';
 const PAGE_SIZE = 16;
@@ -23,6 +24,8 @@ export function PatientsPage() {
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [createdPatient, setCreatedPatient] = useState<{ id: string; syntheticId: string; name: string } | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -90,11 +93,54 @@ export function PatientsPage() {
           </p>
         </div>
 
-        <Link to="/events/new" className="btn-primary text-sm px-4">
-          <PlusCircle className="h-4 w-4 shrink-0" />
-          <span>{t('navAddEvent', 'Log Visit')}</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] px-3.5 text-sm font-bold shrink-0"
+            style={{ backgroundColor: 'var(--asha-surface, #FFFFFF)', border: '1.5px solid #0F766E', color: '#0F766E' }}
+          >
+            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('addPatientBtn', 'Add Patient')}</span>
+          </button>
+          <Link to="/events/new" className="btn-primary text-sm px-4">
+            <PlusCircle className="h-4 w-4 shrink-0" />
+            <span>{t('navAddEvent', 'Log Visit')}</span>
+          </Link>
+        </div>
       </div>
+
+      {createdPatient && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] px-4 py-3 text-sm font-semibold"
+          style={{ backgroundColor: 'var(--asha-primary-soft)', border: '1.5px solid #99F6E4', color: 'var(--asha-primary)' }}
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              Registered {createdPatient.name} ({createdPatient.syntheticId}) in MongoDB.
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            <Link to={`/patients/${createdPatient.id}`} className="underline font-bold" style={{ color: 'var(--asha-primary)' }}>
+              View patient record →
+            </Link>
+            <button type="button" onClick={() => setCreatedPatient(null)} aria-label="Dismiss" className="p-0.5 rounded hover:opacity-75">
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <RegisterPatientModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onCreated={(saved) => {
+          setCreatedPatient(saved);
+          void loadPatients();
+        }}
+      />
 
       {/* Search Bar + Quick Filter Pills */}
       <div className="clinical-card p-3.5 sm:p-4 space-y-3">
