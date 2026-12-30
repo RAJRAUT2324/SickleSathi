@@ -52,8 +52,7 @@ public class Patient {
     private String district;
     private String genotype; // SS | SC | Sbeta0
     private boolean onHydroxyurea;
-    private boolean isPregnant;
-    private Integer trimester; // 1 | 2 | 3 | null
+    private boolean isPregnant; // simple SCD clinical context flag
     @Indexed
     private String householdId;
     private LocalDate lastVisitDate;
@@ -67,10 +66,8 @@ public class Patient {
     private String phcPhone;
     private List<VaccinationRecord> vaccinations = new ArrayList<>();
 
-    // Phase 2 additive fields (v3 multi-pathway continuity)
+    // Phase 2 additive fields (SCD care continuity)
     private String bloodGroup; // A+ | A- | B+ | B- | O+ | O- | AB+ | AB-
-    private String malnutritionStatus; // NORMAL | MAM | SAM
-    private Double muacCm;
     private List<String> allergies = new ArrayList<>();
     private List<String> activeMedications = new ArrayList<>(); // names only, NO doses
     private boolean isMigrated;
@@ -102,8 +99,6 @@ public class Patient {
     public void setOnHydroxyurea(boolean onHydroxyurea) { this.onHydroxyurea = onHydroxyurea; }
     public boolean isPregnant() { return isPregnant; }
     public void setPregnant(boolean pregnant) { isPregnant = pregnant; }
-    public Integer getTrimester() { return trimester; }
-    public void setTrimester(Integer trimester) { this.trimester = trimester; }
     public String getHouseholdId() { return householdId; }
     public void setHouseholdId(String householdId) { this.householdId = householdId; }
     public LocalDate getLastVisitDate() { return lastVisitDate; }
@@ -126,10 +121,6 @@ public class Patient {
     public void setVaccinations(List<VaccinationRecord> vaccinations) { this.vaccinations = vaccinations; }
     public String getBloodGroup() { return bloodGroup; }
     public void setBloodGroup(String bloodGroup) { this.bloodGroup = bloodGroup; }
-    public String getMalnutritionStatus() { return malnutritionStatus; }
-    public void setMalnutritionStatus(String malnutritionStatus) { this.malnutritionStatus = malnutritionStatus; }
-    public Double getMuacCm() { return muacCm; }
-    public void setMuacCm(Double muacCm) { this.muacCm = muacCm; }
     public List<String> getAllergies() { return allergies; }
     public void setAllergies(List<String> allergies) { this.allergies = allergies; }
     public List<String> getActiveMedications() { return activeMedications; }

@@ -271,7 +271,6 @@ public class SeedDataService implements CommandLineRunner {
             p.setGenotype(genotypes[(i + rng.nextInt(2)) % genotypes.length]);
             p.setOnHydroxyurea(age >= 2 && (i % 3 != 0));
             p.setPregnant(pregnant);
-            p.setTrimester(pregnant ? ((i % 3) + 1) : null);
             p.setHouseholdId(hh.getId());
             p.setPriorCrises12m(i % 6 == 0 ? 3 : (i % 4 == 0 ? 2 : (i % 3 == 0 ? 1 : 0)));
             p.setProvisionalId(String.format("PROV-%04d", 1000 + i));

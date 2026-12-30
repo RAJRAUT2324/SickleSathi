@@ -267,7 +267,7 @@ public class DoctorPortalService {
             consentGranted,
             p.isOnHydroxyurea(),
             p.isPregnant(),
-            p.getTrimester(),
+            null,
             DoctorAnalyticsCalculator.toInstantStartOfDay(p.getLastVisitDate()),
             p.getAbhaId(),
             p.getProvisionalId()
@@ -415,7 +415,7 @@ public class DoctorPortalService {
             consentGranted,
             p.isOnHydroxyurea(),
             p.isPregnant(),
-            p.getTrimester(),
+            null,
             DoctorAnalyticsCalculator.toInstantStartOfDay(p.getLastVisitDate()),
             score,
             level,

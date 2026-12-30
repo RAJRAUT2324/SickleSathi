@@ -437,7 +437,6 @@ public class RagClientService {
         deidContext.put("genotype", patient.getGenotype() != null ? patient.getGenotype() : "unknown");
         deidContext.put("on_hydroxyurea", patient.isOnHydroxyurea());
         deidContext.put("is_pregnant", patient.isPregnant());
-        deidContext.put("trimester", patient.getTrimester());
         deidContext.put("prior_crises_12m", patient.getPriorCrises12m());
         deidContext.put("last_visit_date", patient.getLastVisitDate() != null ? patient.getLastVisitDate().toString() : null);
         deidContext.put("last_cbc_date", patient.getLastCbcDate() != null ? patient.getLastCbcDate().toString() : null);

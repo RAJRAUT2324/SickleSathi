@@ -23,24 +23,6 @@ public class RiskRuleEngine {
     public static final String RF_STROKE_SIGNS = "stroke_signs";
     public static final String RF_ANY_FEVER_OR_INFECTION = "any_fever_or_infection";
     public static final String RF_SEVERE_ILLNESS_UNDER_2 = "severe_illness_child_under_2";
-    // Phase 3 multi-pathway red flag codes
-    public static final String RF_PREGNANCY_HIGH_BP = "pregnancy_high_bp";
-    public static final String RF_PREGNANCY_HEADACHE_VISION = "pregnancy_danger_headache_vision";
-    public static final String RF_PREGNANCY_CONVULSIONS = "pregnancy_convulsions";
-    public static final String RF_PREGNANCY_HEAVY_BLEEDING = "pregnancy_heavy_bleeding";
-    public static final String RF_PREGNANCY_REDUCED_FETAL = "pregnancy_reduced_fetal_movement";
-    public static final String RF_SAM_DANGER_SIGNS = "sam_with_danger_signs";
-    public static final String RF_SNAKEBITE = "snakebite";
-    public static final String RF_SEVERE_DEHYDRATION = "severe_dehydration";
-
-    public static String classifyMuac(double muacCm, RulesConfig rules) {
-        RulesConfig.MuacThresholds mt = rules != null && rules.getMuacThresholds() != null
-                ? rules.getMuacThresholds()
-                : new RulesConfig.MuacThresholds();
-        if (muacCm < mt.getSamMaxCm()) return "SAM";
-        if (muacCm < mt.getMamMaxCm()) return "MAM";
-        return "NORMAL";
-    }
 
     public record ExtractedFeatures(
             int feverDays,
@@ -163,50 +145,6 @@ public class RiskRuleEngine {
         }
         if (patient.getAge() < 2 && (severeIllnessPresent || feverDays >= 1 || breathlessness || severePallor || maxPain >= 6)) {
             redFlagCodes.add(RF_SEVERE_ILLNESS_UNDER_2);
-        }
-
-        // Phase 3 pathway-specific checks (pregnancy, child nutrition, snakebite, severe dehydration)
-        RulesConfig.PregnancyThresholds pt = rules.getPregnancyThresholds() != null
-                ? rules.getPregnancyThresholds() : new RulesConfig.PregnancyThresholds();
-        boolean hasDangerSign = feverDays >= 1 || recentInfection || breathlessness || severePallor || maxPain >= 7;
-        for (PatientEvent e : recentEvents) {
-            String type = e.getType() == null ? "" : e.getType();
-            if (PatientEvent.TYPE_SNAKEBITE.equalsIgnoreCase(type)) {
-                redFlagCodes.add(RF_SNAKEBITE);
-            }
-            if (PatientEvent.TYPE_FEVER_CASE.equalsIgnoreCase(type)) {
-                int days = e.getFeverDays() != null && e.getFeverDays() > 0 ? e.getFeverDays() : 1;
-                feverDays = Math.max(feverDays, days);
-                hasDangerSign = true;
-            }
-            Map<String, Object> d = e.getDetails();
-            if (d != null) {
-                if (patient.isPregnant()) {
-                    double sys = toDouble(d.get("bpSystolic"));
-                    double dia = toDouble(d.get("bpDiastolic"));
-                    if ((sys >= pt.getSystolicHighMmHg()) || (dia >= pt.getDiastolicHighMmHg())) {
-                        redFlagCodes.add(RF_PREGNANCY_HIGH_BP);
-                    }
-                    if (Boolean.TRUE.equals(d.get("convulsions"))) redFlagCodes.add(RF_PREGNANCY_CONVULSIONS);
-                    if (Boolean.TRUE.equals(d.get("heavyBleeding"))) redFlagCodes.add(RF_PREGNANCY_HEAVY_BLEEDING);
-                    if (Boolean.TRUE.equals(d.get("reducedFetalMovement"))) redFlagCodes.add(RF_PREGNANCY_REDUCED_FETAL);
-                    if (Boolean.TRUE.equals(d.get("visualDisturbance")) || Boolean.TRUE.equals(d.get("severeHeadache"))) {
-                        redFlagCodes.add(RF_PREGNANCY_HEADACHE_VISION);
-                    }
-                }
-                if ("SEVERE".equalsIgnoreCase(String.valueOf(d.get("hydrationLevel")))) {
-                    redFlagCodes.add(RF_SEVERE_DEHYDRATION);
-                }
-                if (d.get("muacCm") != null) {
-                    double m = toDouble(d.get("muacCm"));
-                    if (m > 0 && "SAM".equals(classifyMuac(m, rules)) && hasDangerSign) {
-                        redFlagCodes.add(RF_SAM_DANGER_SIGNS);
-                    }
-                }
-            }
-        }
-        if (patient.getAge() <= 5 && patient.getMuacCm() != null && "SAM".equals(classifyMuac(patient.getMuacCm(), rules)) && hasDangerSign) {
-            redFlagCodes.add(RF_SAM_DANGER_SIGNS);
         }
 
         return new ExtractedFeatures(

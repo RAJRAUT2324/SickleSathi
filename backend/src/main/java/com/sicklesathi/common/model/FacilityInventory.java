@@ -15,7 +15,7 @@ public class FacilityInventory {
     @Indexed
     private String facilityId;
     @Indexed
-    private String itemName; // Anti-Snake Venom | Blood O- | Blood O+ | Blood A+ | Blood B+ | Blood AB+ | Oxygen cylinders | Hydroxyurea stock | IFA tablets | ORS packets
+    private String itemName; // Hydroxyurea | Folic acid | Penicillin prophylaxis | ORS packets | Oxygen cylinders | Blood units
     private int quantity;
     private int reorderThreshold;
     private String unit;

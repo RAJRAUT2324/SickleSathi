@@ -143,7 +143,7 @@ public class AshaController {
                     p.getDistrict(),
                     p.isOnHydroxyurea(),
                     p.isPregnant(),
-                    p.getTrimester(),
+                    null,
                     p.getLastVisitDate(),
                     p.getPhcPhone(),
                     level,
@@ -201,7 +201,7 @@ public class AshaController {
                 geneticConsent,
                 p.isOnHydroxyurea(),
                 p.isPregnant(),
-                p.getTrimester(),
+                null,
                 p.getHouseholdId(),
                 p.getLastVisitDate(),
                 p.getLastCbcDate(),
@@ -310,7 +310,7 @@ public class AshaController {
                     consentGranted,
                     p.isOnHydroxyurea(),
                     p.isPregnant(),
-                    p.getTrimester(),
+                    null,
                     p.getLastVisitDate(),
                     nextDue,
                     isOverdue,
@@ -853,7 +853,7 @@ public class AshaController {
     public AshaDtos.PregnancyResponse getPregnancy(@PathVariable String id) {
         Patient p = patientRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PATIENT_NOT_FOUND", "Patient not found"));
-        return new AshaDtos.PregnancyResponse(p.getId(), p.isPregnant(), p.getTrimester());
+        return new AshaDtos.PregnancyResponse(p.getId(), p.isPregnant(), null);
     }
 
     @PutMapping("/patients/{id}/pregnancy")
@@ -866,11 +866,10 @@ public class AshaController {
         Patient p = patientRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PATIENT_NOT_FOUND", "Patient not found"));
         p.setPregnant(Boolean.TRUE.equals(req.isPregnant()));
-        p.setTrimester(Boolean.TRUE.equals(req.isPregnant()) ? req.trimester() : null);
         patientRepository.save(p);
-        auditService.log(actor.userId(), "UPDATE_PREGNANCY", "patients", p.getId(),
-                "isPregnant=" + p.isPregnant() + ", trimester=" + p.getTrimester());
-        return new AshaDtos.PregnancyResponse(p.getId(), p.isPregnant(), p.getTrimester());
+        auditService.log(actor.userId(), "UPDATE_PREGNANCY_CONTEXT", "patients", p.getId(),
+                "isPregnant=" + p.isPregnant());
+        return new AshaDtos.PregnancyResponse(p.getId(), p.isPregnant(), null);
     }
 
     private int levelRank(RiskSnapshot.Level level) {

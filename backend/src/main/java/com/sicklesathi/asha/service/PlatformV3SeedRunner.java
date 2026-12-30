@@ -106,16 +106,16 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
         List<Facility> saved = facilityRepository.saveAll(facilities);
 
         String[][] items = {
-                {"Anti-Snake Venom", "vials", "6", "12"},
+                {"Hydroxyurea", "strips", "40", "120"},
+                {"Folic acid", "strips", "60", "200"},
+                {"Penicillin prophylaxis", "strips", "30", "90"},
+                {"ORS packets", "packets", "100", "350"},
+                {"Oxygen cylinders", "cylinders", "8", "16"},
                 {"Blood O-", "units", "2", "5"},
                 {"Blood O+", "units", "5", "10"},
                 {"Blood A+", "units", "4", "8"},
                 {"Blood B+", "units", "4", "8"},
-                {"Blood AB+", "units", "2", "4"},
-                {"Oxygen cylinders", "cylinders", "8", "16"},
-                {"Hydroxyurea stock", "strips", "40", "120"},
-                {"IFA tablets", "strips", "60", "200"},
-                {"ORS packets", "packets", "100", "350"}
+                {"Blood AB+", "units", "2", "4"}
         };
         List<FacilityInventory> invList = new ArrayList<>();
         for (int i = 0; i < saved.size(); i++) {
@@ -124,13 +124,13 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
                 String[] it = items[j];
                 int threshold = Integer.parseInt(it[2]);
                 int baseQty = Integer.parseInt(it[3]);
-                // Deliberate stock-outs for routing demos
+                // Deliberate SCD stock-outs for routing demos
                 int qty = baseQty;
-                if (f.getCode().equals("FAC-SEL-PHC") && it[0].equals("Anti-Snake Venom")) qty = 0;
-                if (f.getCode().equals("FAC-AMR-SMD") && (it[0].equals("Anti-Snake Venom") || it[0].equals("Oxygen cylinders"))) qty = 0;
+                if (f.getCode().equals("FAC-SEL-PHC") && it[0].equals("Penicillin prophylaxis")) qty = 0;
+                if (f.getCode().equals("FAC-AMR-SMD") && it[0].equals("Oxygen cylinders")) qty = 0;
                 if (f.getCode().equals("FAC-WRD-PHC") && it[0].equals("Blood O-")) qty = 0;
-                if (f.getCode().equals("FAC-AMR-CHK") && it[0].equals("Hydroxyurea stock")) qty = 15;
-                if (i % 4 == 2 && j == 9) qty = 25;
+                if (f.getCode().equals("FAC-AMR-CHK") && it[0].equals("Hydroxyurea")) qty = 15;
+                if (i % 4 == 2 && j == 3) qty = 25;
 
                 FacilityInventory inv = new FacilityInventory();
                 inv.setFacilityId(f.getId());
@@ -150,10 +150,8 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
     private void seedIncentiveRates() {
         if (incentiveRateRepository.count() > 0) return;
         incentiveRateRepository.saveAll(List.of(
-                new IncentiveRate("HOME_VISIT", "Routine home follow-up visit (Illustrative)", 100),
-                new IncentiveRate("ANC_VISIT", "Antenatal care check-in (Illustrative)", 200),
+                new IncentiveRate("HOME_VISIT", "Routine SCD home follow-up visit (Illustrative)", 100),
                 new IncentiveRate("REFERRAL_COMPLETED", "Completed facility referral follow-up (Illustrative)", 300),
-                new IncentiveRate("MALNUTRITION_FOLLOWUP", "MUAC nutrition check follow-up (Illustrative)", 150),
                 new IncentiveRate("IMMUNIZATION_REMINDER", "Vaccine reminder completed (Illustrative)", 100)
         ));
     }
@@ -192,12 +190,6 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
                     p.setActiveMedications(List.of("Hydroxyurea", "Folic Acid"));
                     dirty = true;
                 }
-            }
-            if (p.getAge() <= 5 && p.getMuacCm() == null) {
-                double muac = (idx % 5 == 0) ? 11.1 : (idx % 3 == 0 ? 12.1 : 13.4);
-                p.setMuacCm(muac);
-                p.setMalnutritionStatus(muac < 11.5 ? "SAM" : (muac < 12.5 ? "MAM" : "NORMAL"));
-                dirty = true;
             }
             if (dirty) toSave.add(p);
             idx++;
@@ -244,13 +236,7 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
             p.setGenotype(row[5]);
             p.setOnHydroxyurea(i % 2 == 0);
             p.setPregnant(Boolean.parseBoolean(row[8]));
-            if (p.isPregnant()) p.setTrimester((i % 3) + 1);
             p.setBloodGroup(i % 3 == 0 ? "O-" : "B+");
-            double muac = Double.parseDouble(row[6]);
-            if (muac > 0) {
-                p.setMuacCm(muac);
-                p.setMalnutritionStatus(row[7]);
-            }
             p.setHouseholdId(hh.getId());
             p.setFamilyUnitId(hh.getId());
             p.setPhoneticKey(NameNormalizer.phoneticKey(p.getName()));
@@ -272,59 +258,41 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
             c.setRecordedBy("seed");
             consentRepository.save(c);
 
-            // Seed varied BP ANC visits for pregnant women
-            if (p.isPregnant()) {
-                PatientEvent anc = new PatientEvent();
-                anc.setPatientId(saved.getId());
-                anc.setType(PatientEvent.TYPE_ANC_VISIT);
-                anc.setEventDate(today.minusDays(1));
-                anc.setEnteredAt(Instant.now().minus(12, ChronoUnit.HOURS));
-                anc.setRecordedBy("asha1");
-                anc.setNotes(i == 1 ? "Elevated BP reported during home visit; advise immediate PHC review." : "Routine ANC follow-up completed.");
-                anc.setDetails(Map.of(
-                        "bpSystolic", i == 1 ? 148 : 118,
-                        "bpDiastolic", i == 1 ? 94 : 76,
-                        "tempC", 36.8,
-                        "weightKg", 54.0
-                ));
-                eventRepository.save(anc);
-            }
-
-            // Seed synthetic fever cluster in Chikhaldara/Semadoh within last 48h (outbreak signal demo)
-            if (i == 0 || i == 2 || i == 3 || i == 4) {
+            // Seed SCD fever event for high-priority demo patients (no outbreak cluster)
+            if (i == 0 || i == 2) {
                 PatientEvent fever = new PatientEvent();
                 fever.setPatientId(saved.getId());
-                fever.setType(PatientEvent.TYPE_FEVER_CASE);
-                fever.setEventDate(today);
+                fever.setType(PatientEvent.TYPE_FEVER);
+                fever.setEventDate(today.minusDays(i == 0 ? 1 : 2));
                 fever.setEnteredAt(Instant.now().minus(6L + i * 2L, ChronoUnit.HOURS));
                 fever.setSeverity(7);
                 fever.setFeverDays(2);
                 fever.setMaxTempC(38.7);
                 fever.setRecordedBy("asha1");
-                fever.setNotes("Acute fever cluster signal (synthetic demo case).");
-                fever.setDetails(Map.of("tempC", 38.7, "spo2", 95, "symptomGroup", "FEVER_CLUSTER"));
+                fever.setNotes("Acute fever reported during SCD home visit (synthetic demo).");
+                fever.setDetails(Map.of("tempC", 38.7, "spo2", 95));
                 eventRepository.save(fever);
             }
 
-            // Snapshot for each Melghat patient
+            // Snapshot for each cohort patient (SCD pathway only)
             RiskSnapshot rs = new RiskSnapshot();
             rs.setPatientId(saved.getId());
-            rs.setRulesVersion("1.0.0");
+            rs.setRulesVersion("3.0.0");
             rs.setComputedAt(Instant.now());
             if (i == 0 || i == 1) {
                 rs.setLevel(RiskSnapshot.Level.RED_FLAG);
                 rs.setScore(0);
                 rs.setRedFlagMessage("Refer Immediately");
-                rs.setRedFlagReasons(i == 0 ? List.of("SAM with fever / danger sign") : List.of("High BP >= 140/90 in pregnancy"));
+                rs.setRedFlagReasons(i == 0 ? List.of("Any fever or infection") : List.of("Chest pain or breathlessness"));
                 rs.setSummaryReason(rs.getRedFlagMessage() + ": " + String.join("; ", rs.getRedFlagReasons()));
             } else if (i == 2 || i == 4) {
                 rs.setLevel(RiskSnapshot.Level.HIGH);
                 rs.setScore(7);
-                rs.setSummaryReason("Malnutrition follow-up + recent fever");
+                rs.setSummaryReason("Recent pain and missed hydroxyurea doses");
             } else {
                 rs.setLevel(RiskSnapshot.Level.LOW);
                 rs.setScore(2);
-                rs.setSummaryReason("Routine follow-up");
+                rs.setSummaryReason("Routine SCD follow-up");
             }
             riskSnapshotRepository.save(rs);
         }
@@ -337,9 +305,9 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
                 AshaIncentive ai = new AshaIncentive();
                 ai.setAshaId("asha1");
                 ai.setMonthYear(ym);
-                ai.setActivityType(k == 1 ? "ANC_VISIT" : (k == 0 ? "REFERRAL_COMPLETED" : "HOME_VISIT"));
+                ai.setActivityType(k == 0 ? "REFERRAL_COMPLETED" : "HOME_VISIT");
                 ai.setPatientId(created.get(k).getId());
-                ai.setAmountInr(k == 1 ? 200 : (k == 0 ? 300 : 100));
+                ai.setAmountInr(k == 0 ? 300 : 100);
                 ai.setStatus(k < 2 ? AshaIncentive.Status.APPROVED : AshaIncentive.Status.PENDING);
                 ai.setRateLabel("Illustrative rate");
                 ai.setCreatedAt(Instant.now().minus(k, ChronoUnit.DAYS));
@@ -347,7 +315,7 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
             }
             incentiveRepository.saveAll(incs);
         }
-        log.info("Seeded Amravati/Melghat cohort ({} patients), fever cluster, and sample incentives.", created.size());
+        log.info("Seeded Amravati/Melghat SCD cohort ({} patients) and sample incentives.", created.size());
     }
 
     private void seedSampleAlertsAndConsults() {
@@ -360,10 +328,10 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
             a1.setPatientId(melghat.get(0).getId());
             a1.setSeverity(AlertRecord.Severity.RED);
             a1.setRuleScore(9);
-            a1.setPathway("child_nutrition");
-            a1.setReasons(List.of("MUAC 11.0 cm (SAM)", "Fever 2 days"));
+            a1.setPathway("sickle_cell");
+            a1.setReasons(List.of("Fever 2 days in SCD patient"));
             a1.setChannel(AlertRecord.Channel.SMS_FALLBACK);
-            a1.setSmsPayload("SS1|SS-MLG-001|FAC-AMR-CHK|RED|FEV,SAM|" + LocalDate.now());
+            a1.setSmsPayload("SS1|SS-MLG-001|FAC-AMR-CHK|RED|FEV|" + LocalDate.now());
             a1.setStatus(AlertRecord.Status.OPEN);
             a1.setAssignedFacilityId(chk != null ? chk.getId() : null);
             a1.setCreatedAt(Instant.now().minus(2, ChronoUnit.HOURS));
@@ -374,8 +342,8 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
                 a2.setPatientId(melghat.get(1).getId());
                 a2.setSeverity(AlertRecord.Severity.RED);
                 a2.setRuleScore(10);
-                a2.setPathway("pregnancy");
-                a2.setReasons(List.of("Pregnancy BP 148/94 mmHg (>= 140/90)"));
+                a2.setPathway("sickle_cell");
+                a2.setReasons(List.of("Chest pain / breathlessness reported"));
                 a2.setChannel(AlertRecord.Channel.SYNC);
                 a2.setStatus(AlertRecord.Status.OPEN);
                 a2.setAssignedFacilityId(chk != null ? chk.getId() : null);
@@ -388,9 +356,9 @@ public class PlatformV3SeedRunner implements CommandLineRunner {
             TeleConsult tc = new TeleConsult();
             tc.setPatientId(melghat.get(1).getId());
             tc.setSubmittedBy("asha1");
-            tc.setSymptomsSummary("Pregnant SCD patient with elevated home BP reading and mild headache.");
-            tc.setVitalsSnapshot(Map.of("bpSystolic", 148, "bpDiastolic", 94, "tempC", 36.8, "spo2", 97));
-            tc.setVoiceNoteText("BP 148/94 recorded during morning visit in Chikhaldara.");
+            tc.setSymptomsSummary("Pregnant SCD patient reporting chest discomfort and mild breathlessness.");
+            tc.setVitalsSnapshot(Map.of("tempC", 36.8, "spo2", 97));
+            tc.setVoiceNoteText("Shortness of breath reported during morning SCD visit in Chikhaldara.");
             tc.setStatus(TeleConsult.Status.WAITING);
             tc.setCreatedAt(Instant.now().minus(3, ChronoUnit.HOURS));
             teleConsultRepository.save(tc);

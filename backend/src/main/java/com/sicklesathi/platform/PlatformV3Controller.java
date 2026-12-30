@@ -50,7 +50,6 @@ public class PlatformV3Controller {
     private final AuditService auditService;
     private final SmsProvider smsProvider;
     private final VoiceExtractService voiceExtractService;
-    private final OutbreakDetectionService outbreakService;
     private final String qrSigningSecret;
 
     public PlatformV3Controller(
@@ -74,7 +73,6 @@ public class PlatformV3Controller {
             AuditService auditService,
             SmsProvider smsProvider,
             VoiceExtractService voiceExtractService,
-            OutbreakDetectionService outbreakService,
             @Value("${sicklesathi.jwt.secret:}") String qrSigningSecret
     ) {
         this.patientRepository = patientRepository;
@@ -97,7 +95,6 @@ public class PlatformV3Controller {
         this.auditService = auditService;
         this.smsProvider = smsProvider;
         this.voiceExtractService = voiceExtractService;
-        this.outbreakService = outbreakService;
         this.qrSigningSecret = (qrSigningSecret != null && !qrSigningSecret.isBlank())
                 ? qrSigningSecret
                 : UUID.randomUUID().toString();
@@ -131,13 +128,12 @@ public class PlatformV3Controller {
             if (lvl == RiskSnapshot.Level.RED_FLAG) {
                 candidates.add(new MissionItem(p.getId(), p.getSyntheticId(), p.getName(), p.getVillage(), "RED_FLAG",
                         rs.getSummaryReason() != null ? rs.getSummaryReason() : "Urgent warning sign", "URGENT", lvl.name()));
-            } else if ("SAM".equalsIgnoreCase(p.getMalnutritionStatus()) || "MAM".equalsIgnoreCase(p.getMalnutritionStatus())) {
-                candidates.add(new MissionItem(p.getId(), p.getSyntheticId(), p.getName(), p.getVillage(), "MALNUTRITION",
-                        "MUAC " + (p.getMuacCm() != null ? p.getMuacCm() + " cm " : "") + "(" + p.getMalnutritionStatus() + ") follow-up due",
-                        "SAM".equalsIgnoreCase(p.getMalnutritionStatus()) ? "HIGH" : "NORMAL", lvl.name()));
+            } else if (lvl == RiskSnapshot.Level.HIGH) {
+                candidates.add(new MissionItem(p.getId(), p.getSyntheticId(), p.getName(), p.getVillage(), "HIGH_RISK",
+                        rs.getSummaryReason() != null ? rs.getSummaryReason() : "High-risk SCD follow-up", "HIGH", lvl.name()));
             } else if (p.isPregnant()) {
-                candidates.add(new MissionItem(p.getId(), p.getSyntheticId(), p.getName(), p.getVillage(), "ANC_VISIT",
-                        "Pregnant (T" + (p.getTrimester() != null ? p.getTrimester() : 1) + ") ANC BP & hydration check", "HIGH", lvl.name()));
+                candidates.add(new MissionItem(p.getId(), p.getSyntheticId(), p.getName(), p.getVillage(), "SCD_PREGNANT_CONTEXT",
+                        "Pregnant patient with SCD — routine follow-up priority", "HIGH", lvl.name()));
             } else if (p.getLastVisitDate() == null || ChronoUnit.DAYS.between(p.getLastVisitDate(), today) > rules.getOverdueVisitDays()) {
                 long gap = p.getLastVisitDate() == null ? 90 : ChronoUnit.DAYS.between(p.getLastVisitDate(), today);
                 candidates.add(new MissionItem(p.getId(), p.getSyntheticId(), p.getName(), p.getVillage(), "DUE_TASK",
@@ -206,7 +202,7 @@ public class PlatformV3Controller {
         String sig = hmacShort(ref + "|" + (p.getBloodGroup() == null ? "" : p.getBloodGroup()));
         return new AarogyaPassResponse(
                 ref, sig, p.getBloodGroup(), p.getAllergies() != null ? p.getAllergies() : List.of(),
-                p.isPregnant(), p.getTrimester(), consent ? p.getGenotype() : null, consent,
+                p.isPregnant(), null, consent ? p.getGenotype() : null, consent,
                 Instant.now().toString(),
                 "Synthetic demo pass. Encrypt locally with family PIN before sharing."
         );
@@ -334,7 +330,7 @@ public class PlatformV3Controller {
                     if (f == null || f.getLocation() == null) return null;
                     double fLat = f.getLocation().getY();
                     double fLng = f.getLocation().getX();
-                    double dist = OutbreakDetectionService.haversineKm(lat, lng, fLat, fLng);
+                    double dist = GeoDistance.haversineKm(lat, lng, fLat, fLng);
                     return new RoutedFacility(f.getId(), f.getCode(), f.getName(), f.getType().name(),
                             f.getDistrict(), f.getPhone(), fLat, fLng, Math.round(dist * 10.0) / 10.0,
                             inv.getQuantity(), inv.getUnit(), f.getCoordsNote());
@@ -373,7 +369,7 @@ public class PlatformV3Controller {
         String lastNote = events.stream().map(PatientEvent::getNotes).filter(n -> n != null && !n.isBlank()).findFirst().orElse("");
         return new PreConsultCard(p.getId(), p.getSyntheticId(), p.getName(), p.getAge(), p.getSex(), p.getVillage(),
                 p.getDistrict(), p.getBloodGroup(), consent ? p.getGenotype() : null, consent,
-                p.getMalnutritionStatus(), p.getMuacCm(), p.isPregnant(), p.getTrimester(),
+                null, null, p.isPregnant(), null,
                 p.getAllergies() != null ? p.getAllergies() : List.of(),
                 p.getActiveMedications() != null ? p.getActiveMedications() : List.of(),
                 rs, trend, lastNote, openTasks,
@@ -428,15 +424,6 @@ public class PlatformV3Controller {
         TeleConsult saved = teleConsultRepository.save(tc);
         auditService.log(actor != null ? actor.userId() : "system", "REVIEW_TELE_CONSULT", "tele_consults", saved.getId(), "status=" + saved.getStatus());
         return saved;
-    }
-
-    // 8. Outbreak Surveillance Heatmap
-    @GetMapping("/outbreaks/heatmap")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN','PHC_NURSE')")
-    public List<OutbreakDetectionService.ClusterSignal> getOutbreakHeatmap() {
-        Map<String, Patient> pMap = patientRepository.findAll().stream()
-                .collect(Collectors.toMap(Patient::getId, p -> p, (a, b) -> a));
-        return outbreakService.detectClusters(eventRepository.findAll(), pMap, rulesLoader.getActiveRules());
     }
 
     // 9. ASHA Incentives (clearly labeled illustrative rates)
@@ -500,12 +487,11 @@ public class PlatformV3Controller {
                 }
             }
             default -> {
-                sb.append("syntheticId,district,village,age,sex,bloodGroup,isPregnant,malnutritionStatus,muacCm\n");
+                sb.append("syntheticId,district,village,age,sex,bloodGroup,isPregnant\n");
                 for (Patient p : patientRepository.findAll()) {
                     sb.append(csv(p.getSyntheticId())).append(',').append(csv(p.getDistrict())).append(',').append(csv(p.getVillage()))
                             .append(',').append(p.getAge()).append(',').append(csv(p.getSex())).append(',').append(csv(p.getBloodGroup()))
-                            .append(',').append(p.isPregnant()).append(',').append(csv(p.getMalnutritionStatus()))
-                            .append(',').append(csv(p.getMuacCm())).append('\n');
+                            .append(',').append(p.isPregnant()).append('\n');
                 }
             }
         }
@@ -562,12 +548,6 @@ public class PlatformV3Controller {
                     switch (f) {
                         case "migrationDestination" -> { p.setMigrationDestination(String.valueOf(val)); changed = true; }
                         case "isMigrated" -> { p.setMigrated(Boolean.TRUE.equals(val)); changed = true; }
-                        case "muacCm" -> {
-                            double m = Double.parseDouble(String.valueOf(val));
-                            p.setMuacCm(m);
-                            p.setMalnutritionStatus(RiskRuleEngine.classifyMuac(m, rulesLoader.getActiveRules()));
-                            changed = true;
-                        }
                         case "isPregnant" -> { p.setPregnant(Boolean.TRUE.equals(val)); changed = true; }
                         case "genotype" -> { p.setGenotype(String.valueOf(val)); changed = true; }
                         default -> {}

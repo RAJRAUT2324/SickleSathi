@@ -22,63 +22,6 @@ public class RulesConfig {
         public void setHighMin(int highMin) { this.highMin = highMin; }
     }
 
-    public static class OutbreakThreshold {
-        private int minCases = 3;
-        private int windowHours = 48;
-        private double radiusKm = 10.0;
-        private String source = "Illustrative surveillance signal rule";
-        private String reviewStatus = "pending clinical review";
-
-        public int getMinCases() { return minCases; }
-        public void setMinCases(int minCases) { this.minCases = minCases; }
-        public int getWindowHours() { return windowHours; }
-        public void setWindowHours(int windowHours) { this.windowHours = windowHours; }
-        public double getRadiusKm() { return radiusKm; }
-        public void setRadiusKm(double radiusKm) { this.radiusKm = radiusKm; }
-        public String getSource() { return source; }
-        public void setSource(String source) { this.source = source; }
-        public String getReviewStatus() { return reviewStatus; }
-        public void setReviewStatus(String reviewStatus) { this.reviewStatus = reviewStatus; }
-    }
-
-    public static class PregnancyThresholds {
-        private int systolicHighMmHg = 140;
-        private int diastolicHighMmHg = 90;
-        private String source = "WHO / MoHFW ANC hypertension screening threshold";
-        private String reviewStatus = "pending clinical review";
-
-        public int getSystolicHighMmHg() { return systolicHighMmHg; }
-        public void setSystolicHighMmHg(int systolicHighMmHg) { this.systolicHighMmHg = systolicHighMmHg; }
-        public int getDiastolicHighMmHg() { return diastolicHighMmHg; }
-        public void setDiastolicHighMmHg(int diastolicHighMmHg) { this.diastolicHighMmHg = diastolicHighMmHg; }
-        public String getSource() { return source; }
-        public void setSource(String source) { this.source = source; }
-        public String getReviewStatus() { return reviewStatus; }
-        public void setReviewStatus(String reviewStatus) { this.reviewStatus = reviewStatus; }
-    }
-
-    public static class MuacThresholds {
-        private double samMaxCm = 11.5;
-        private double mamMaxCm = 12.5;
-        private int minAgeMonths = 6;
-        private int maxAgeMonths = 59;
-        private String source = "WHO Child Growth Standards (MUAC 6-59 months)";
-        private String reviewStatus = "pending clinical review";
-
-        public double getSamMaxCm() { return samMaxCm; }
-        public void setSamMaxCm(double samMaxCm) { this.samMaxCm = samMaxCm; }
-        public double getMamMaxCm() { return mamMaxCm; }
-        public void setMamMaxCm(double mamMaxCm) { this.mamMaxCm = mamMaxCm; }
-        public int getMinAgeMonths() { return minAgeMonths; }
-        public void setMinAgeMonths(int minAgeMonths) { this.minAgeMonths = minAgeMonths; }
-        public int getMaxAgeMonths() { return maxAgeMonths; }
-        public void setMaxAgeMonths(int maxAgeMonths) { this.maxAgeMonths = maxAgeMonths; }
-        public String getSource() { return source; }
-        public void setSource(String source) { this.source = source; }
-        public String getReviewStatus() { return reviewStatus; }
-        public void setReviewStatus(String reviewStatus) { this.reviewStatus = reviewStatus; }
-    }
-
     public static class WeightRule {
         private String id;
         private String label;
@@ -160,9 +103,6 @@ public class RulesConfig {
     private int missionListSize = 5;
     private String smsFormatVersion = "SS1";
     private String reviewStatus = "pending clinical review";
-    private OutbreakThreshold outbreakThreshold = new OutbreakThreshold();
-    private PregnancyThresholds pregnancyThresholds = new PregnancyThresholds();
-    private MuacThresholds muacThresholds = new MuacThresholds();
     private Thresholds thresholds = new Thresholds();
     private List<WeightRule> weights = new ArrayList<>();
     private List<RedFlagRule> redFlags = new ArrayList<>();
@@ -205,12 +145,6 @@ public class RulesConfig {
     public void setSmsFormatVersion(String smsFormatVersion) { this.smsFormatVersion = smsFormatVersion; }
     public String getReviewStatus() { return reviewStatus; }
     public void setReviewStatus(String reviewStatus) { this.reviewStatus = reviewStatus; }
-    public OutbreakThreshold getOutbreakThreshold() { return outbreakThreshold; }
-    public void setOutbreakThreshold(OutbreakThreshold outbreakThreshold) { this.outbreakThreshold = outbreakThreshold; }
-    public PregnancyThresholds getPregnancyThresholds() { return pregnancyThresholds; }
-    public void setPregnancyThresholds(PregnancyThresholds pregnancyThresholds) { this.pregnancyThresholds = pregnancyThresholds; }
-    public MuacThresholds getMuacThresholds() { return muacThresholds; }
-    public void setMuacThresholds(MuacThresholds muacThresholds) { this.muacThresholds = muacThresholds; }
     public Thresholds getThresholds() { return thresholds; }
     public void setThresholds(Thresholds thresholds) { this.thresholds = thresholds; }
     public List<WeightRule> getWeights() { return weights; }

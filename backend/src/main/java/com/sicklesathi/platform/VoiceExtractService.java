@@ -7,7 +7,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Deterministic multilingual (EN / MR / HI) voice transcript keyword extractor.
+ * Deterministic multilingual (EN / MR / HI) voice transcript keyword extractor for SCD signs.
  * Suggests structured visit fields as editable chips; ASHA always confirms before saving.
  */
 @Service
@@ -20,20 +20,13 @@ public class VoiceExtractService {
             boolean lowFluid,
             boolean breathlessness,
             boolean pallorOrYellowEyes,
-            boolean snakebite,
-            boolean severeDehydration,
-            boolean pregnancyDangerSign,
-            Integer bpSystolic,
-            Integer bpDiastolic,
-            Double muacCm,
+            boolean missedDose,
             String language,
             String sourceMode,
             String disclaimer
     ) {}
 
-    private static final Pattern BP_PATTERN = Pattern.compile("\\b(\\d{2,3})\\s*/\\s*(\\d{2,3})\\b");
     private static final Pattern DAYS_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:days?|दिवस|दिन)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern MUAC_PATTERN = Pattern.compile("(?:muac|बाजू|भुजा)[^0-9]{0,10}(\\d{1,2}(?:\\.\\d)?)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     public ExtractedVoiceFields extract(String transcript, String lang) {
         String raw = transcript == null ? "" : transcript.trim();
@@ -44,12 +37,10 @@ public class VoiceExtractService {
         boolean pain = containsAny(lower, "pain", "ache", "hurt", "दुखत", "वेदना", "दर्द", "दुखणे");
         boolean severePain = containsAny(lower, "severe pain", "तीव्र वेदना", "बहुत दर्द", "खूप दुखत", "heavy pain");
         boolean lowFluid = containsAny(lower, "low fluid", "dehydrat", "no water", "less water", "कमी पाणी", "पाणी कमी", "कम पानी", "तहान");
-        boolean severeDehydration = containsAny(lower, "severe dehydrat", "sunken eyes", "unable to drink", "पाणी पीत नाही", "खोल गेलेले डोळे", "गंभीर निर्जलीकरण", "पी नहीं पा");
         boolean breathlessness = containsAny(lower, "breath", "chest pain", "cough", "श्वास", "छातीत दुखणे", "सांस", "सीने में दर्द");
         boolean pallor = containsAny(lower, "pale", "pallor", "yellow eyes", "jaundice", "फिकट", "पिवळे डोळे", "कावीळ", "पीला", "पीले आँख", "पीलापन");
-        boolean snakebite = containsAny(lower, "snake", "bite", "साप", "सर्पदंश", "सांप", "काटा");
-        boolean pregDanger = containsAny(lower, "bleeding", "convulsion", "fit", "vision", "fetal", "रक्तस्त्राव", "झटके", "अंधारी", "खून बह", "दौरा", "धुंधला");
         boolean infection = containsAny(lower, "infection", "swelling", "संसर्ग", "सूज", "संक्रमण", "सूजन");
+        boolean missedDose = containsAny(lower, "missed dose", "skipped", "forgot medicine", "गोळी चुकली", "औषध विसरल", "दवा भूल", "खुराक छूटी");
 
         if (fever) symptoms.add("fever");
         if (pain || severePain) symptoms.add("pain");
@@ -57,9 +48,7 @@ public class VoiceExtractService {
         if (infection) symptoms.add("infection");
         if (breathlessness) symptoms.add("breathlessness");
         if (pallor) symptoms.add("pallor");
-        if (snakebite) symptoms.add("SNAKEBITE");
-        if (severeDehydration) symptoms.add("severe_dehydration");
-        if (pregDanger) symptoms.add("pregnancy_danger_sign");
+        if (missedDose) symptoms.add("missed_dose");
 
         Integer feverDays = null;
         if (fever) {
@@ -71,22 +60,6 @@ public class VoiceExtractService {
         if (severePain) painScore = 8;
         else if (pain) painScore = 5;
 
-        Integer sys = null, dia = null;
-        Matcher bpm = BP_PATTERN.matcher(raw);
-        if (bpm.find()) {
-            sys = safeInt(bpm.group(1), 50, 260);
-            dia = safeInt(bpm.group(2), 30, 160);
-        }
-
-        Double muac = null;
-        Matcher mm = MUAC_PATTERN.matcher(raw);
-        if (mm.find()) {
-            try {
-                double val = Double.parseDouble(mm.group(1));
-                if (val >= 7.0 && val <= 25.0) muac = val;
-            } catch (NumberFormatException ignored) {}
-        }
-
         return new ExtractedVoiceFields(
                 new ArrayList<>(symptoms),
                 feverDays,
@@ -94,12 +67,7 @@ public class VoiceExtractService {
                 lowFluid,
                 breathlessness,
                 pallor,
-                snakebite,
-                severeDehydration,
-                pregDanger,
-                sys,
-                dia,
-                muac,
+                missedDose,
                 lang != null ? lang : "en",
                 "deterministic_keyword_dictionary",
                 "Suggested fields only — ASHA must confirm before saving."
