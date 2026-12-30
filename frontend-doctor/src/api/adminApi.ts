@@ -96,21 +96,6 @@ export interface DistrictSummaryDto {
   villages: VillageCountDto[];
 }
 
-export interface OutbreakCluster {
-  id: string;
-  district: string;
-  villages: string[];
-  symptomGroup: string;
-  caseCount: number;
-  windowHours: number;
-  radiusKm: number;
-  centroidLat: number;
-  centroidLon: number;
-  severity: string;
-  ruleNote: string;
-  disclaimer: string;
-}
-
 export interface AdminAlertRow {
   id: string;
   patientId?: string;
@@ -257,10 +242,6 @@ export const adminApi = {
 
   async getDistricts(): Promise<DistrictSummaryDto[]> {
     return adminFetch<DistrictSummaryDto[]>(`/districts?scope=ALL_DISTRICTS`);
-  },
-
-  async getOutbreaks(): Promise<OutbreakCluster[]> {
-    return adminFetch<OutbreakCluster[]>(`/outbreaks/heatmap`);
   },
 
   async getAlerts(): Promise<AdminAlertRow[]> {

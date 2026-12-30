@@ -583,12 +583,7 @@ export function DoctorWorkspacePage() {
                     )}
                     {preConsult.isPregnant && (
                       <Badge variant="high">
-                        {t('common.pregnant')} · T{preConsult.trimester || '?'}
-                      </Badge>
-                    )}
-                    {preConsult.malnutritionStatus && preConsult.malnutritionStatus !== 'NORMAL' && (
-                      <Badge variant={preConsult.malnutritionStatus === 'SAM' ? 'redFlag' : 'moderate'}>
-                        {preConsult.malnutritionStatus} ({preConsult.muacCm} cm)
+                        {t('common.pregnant')}
                       </Badge>
                     )}
                   </div>

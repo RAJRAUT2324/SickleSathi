@@ -1,5 +1,5 @@
 /**
- * Client-side deterministic multilingual (EN / MR / HI) voice field extractor.
+ * Client-side deterministic multilingual (EN / MR / HI) voice field extractor for SCD signs.
  * Mirrors backend VoiceExtractService so chips work 100% offline.
  */
 export interface VoiceChips {
@@ -9,9 +9,7 @@ export interface VoiceChips {
   lowFluid: boolean;
   breathlessness: boolean;
   pallorOrYellowEyes: boolean;
-  snakebite: boolean;
-  bpSystolic: number | null;
-  bpDiastolic: number | null;
+  missedDose: boolean;
 }
 
 const hasAny = (hay: string, words: string[]) => words.some((w) => hay.includes(w.toLowerCase()));
@@ -27,27 +25,19 @@ export function extractVoiceChips(transcript: string): VoiceChips {
   const lowFluid = hasAny(lower, ['low fluid', 'dehydrat', 'less water', 'कमी पाणी', 'पाणी कमी', 'कम पानी']);
   const breathlessness = hasAny(lower, ['breath', 'chest pain', 'श्वास', 'छातीत', 'सांस', 'सीने में']);
   const pallorOrYellowEyes = hasAny(lower, ['pale', 'pallor', 'yellow eyes', 'फिकट', 'पिवळे डोळे', 'पीला', 'पीलापन']);
-  const snakebite = hasAny(lower, ['snake', 'bite', 'साप', 'सर्पदंश', 'सांप', 'काटा']);
+  const missedDose = hasAny(lower, ['missed dose', 'skipped', 'forgot medicine', 'गोळी चुकली', 'औषध विसरल', 'दवा भूल', 'खुराक छूटी']);
 
   if (fever) symptoms.push('fever');
   if (pain) symptoms.push('pain');
   if (lowFluid) symptoms.push('low_fluid');
   if (breathlessness) symptoms.push('breathlessness');
   if (pallorOrYellowEyes) symptoms.push('pallor');
-  if (snakebite) symptoms.push('SNAKEBITE');
+  if (missedDose) symptoms.push('missed_dose');
 
   let feverDays: number | null = null;
   if (fever) {
     const m = raw.match(/(\d{1,2})\s*(?:days?|दिवस|दिन)/i);
     feverDays = m ? Math.min(30, Math.max(1, parseInt(m[1], 10))) : 1;
-  }
-
-  let bpSystolic: number | null = null;
-  let bpDiastolic: number | null = null;
-  const bp = raw.match(/\b(\d{2,3})\s*\/\s*(\d{2,3})\b/);
-  if (bp) {
-    bpSystolic = parseInt(bp[1], 10);
-    bpDiastolic = parseInt(bp[2], 10);
   }
 
   return {
@@ -57,8 +47,6 @@ export function extractVoiceChips(transcript: string): VoiceChips {
     lowFluid,
     breathlessness,
     pallorOrYellowEyes,
-    snakebite,
-    bpSystolic,
-    bpDiastolic,
+    missedDose,
   };
 }

@@ -24,10 +24,9 @@ export function HouseholdsPage() {
   const [memberIsSibling, setMemberIsSibling] = useState(true);
   const [pendingMembers, setPendingMembers] = useState<HouseholdMember[]>([]);
 
-  // Pregnancy update form
+  // SCD pregnancy context flag (boolean only)
   const [pregPatientId, setPregPatientId] = useState('');
   const [isPregnant, setIsPregnant] = useState(false);
-  const [trimester, setTrimester] = useState<number>(1);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -43,7 +42,6 @@ export function HouseholdsPage() {
       if (!pregPatientId && femalePts.length > 0) {
         setPregPatientId(femalePts[0].patientId);
         setIsPregnant(femalePts[0].isPregnant);
-        setTrimester(femalePts[0].trimester || 1);
       }
     } catch (err) {
       const cached = await offlineDb.cachedHouseholds.toArray();
@@ -103,7 +101,7 @@ export function HouseholdsPage() {
     setMessage(null);
     setError(null);
     try {
-      await api.updatePregnancy(pregPatientId, isPregnant, isPregnant ? trimester : null);
+      await api.updatePregnancy(pregPatientId, isPregnant, null);
       setMessage('Pregnancy status updated.');
       loadData();
     } catch (err) {
@@ -128,11 +126,11 @@ export function HouseholdsPage() {
         </div>
       )}
 
-      {/* Pregnancy Update Module */}
+      {/* SCD Pregnancy Context Toggle (boolean flag only — no ANC/trimester tracking) */}
       <section className="clinical-card p-5 space-y-4">
         <div className="flex items-center gap-2">
           <Baby className="h-5 w-5 text-brand" />
-          <h2 className="text-lg font-semibold text-gray-900">{t('pregnancySection')}</h2>
+          <h2 className="text-lg font-semibold text-gray-900">{t('pregnancyContextSection', 'Pregnancy Context (SCD Flag)')}</h2>
         </div>
         <form onSubmit={handleSavePregnancy} className="grid grid-cols-1 gap-4 sm:grid-cols-4 items-end">
           <div className="sm:col-span-2">
@@ -144,14 +142,13 @@ export function HouseholdsPage() {
                 setPregPatientId(e.target.value);
                 if (pt) {
                   setIsPregnant(pt.isPregnant);
-                  setTrimester(pt.trimester || 1);
                 }
               }}
               className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
             >
               {femalePatients.map((p) => (
                 <option key={p.patientId} value={p.patientId}>
-                  {p.name} ({p.village}) — {p.isPregnant ? `${t('pregnant')} T${p.trimester || ''}` : t('notPregnant')}
+                  {p.name} ({p.village}) — {p.isPregnant ? t('pregnant') : t('notPregnant')}
                 </option>
               ))}
             </select>
@@ -165,20 +162,6 @@ export function HouseholdsPage() {
             />
             {t('pregnant')}
           </label>
-          {isPregnant && (
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">{t('trimester')}</label>
-              <select
-                value={trimester}
-                onChange={(e) => setTrimester(Number(e.target.value))}
-                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value={1}>1</option>
-                <option value={2}>2</option>
-                <option value={3}>3</option>
-              </select>
-            </div>
-          )}
           <button type="submit" className="btn-primary text-sm px-4 py-2 sm:col-span-4 w-fit">
             {t('savePregnancy')}
           </button>

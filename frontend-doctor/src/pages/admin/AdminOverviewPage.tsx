@@ -2,15 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertTriangle,
-  ArrowRight,
   CalendarClock,
-  CheckCircle2,
   MapPin,
   OctagonAlert,
   ShieldCheck,
   UserPlus,
   Users,
+  ArrowRight,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -50,11 +48,6 @@ export function AdminOverviewPage() {
     queryFn: () => adminApi.getDistricts(),
   });
 
-  const outbreaksQuery = useQuery({
-    queryKey: ['admin-outbreaks'],
-    queryFn: () => adminApi.getOutbreaks(),
-  });
-
   const alertsQuery = useQuery({
     queryKey: ['admin-alerts'],
     queryFn: () => adminApi.getAlerts(),
@@ -65,16 +58,11 @@ export function AdminOverviewPage() {
     queryFn: () => adminApi.getInventory(),
   });
 
-  const isLoading =
-    districtsQuery.isLoading || outbreaksQuery.isLoading || alertsQuery.isLoading;
-  const isOfflineErr =
-    offline ||
-    districtsQuery.error instanceof AdminOfflineError ||
-    outbreaksQuery.error instanceof AdminOfflineError;
-  const hasError = !isOfflineErr && (districtsQuery.isError || outbreaksQuery.isError);
+  const isLoading = districtsQuery.isLoading || alertsQuery.isLoading;
+  const isOfflineErr = offline || districtsQuery.error instanceof AdminOfflineError;
+  const hasError = !isOfflineErr && districtsQuery.isError;
 
   const districts = districtsQuery.data ?? [];
-  const clusters = outbreaksQuery.data ?? [];
   const alerts = alertsQuery.data ?? [];
   const inventory = inventoryQuery.data ?? [];
 
@@ -98,29 +86,22 @@ export function AdminOverviewPage() {
     };
   }, [districts, alerts, inventory]);
 
-  // Ranked areas needing attention in <10 seconds
+  // Ranked SCD areas needing attention in <10 seconds
   const rankedAreas = useMemo(() => {
     const rows = districts.flatMap((d) =>
       d.villages.map((v) => {
-        const hasCluster = clusters.some(
-          (c) =>
-            c.district.toLowerCase() === d.district.toLowerCase() &&
-            c.villages.some((cv) => cv.toLowerCase() === v.village.toLowerCase())
-        );
-        const urgencyScore = v.redFlags * 5 + v.highRisk * 2 + v.overdue + (hasCluster ? 12 : 0);
+        const urgencyScore = v.redFlags * 5 + v.highRisk * 2 + v.overdue;
         return {
           ...v,
-          hasCluster,
           urgencyScore,
         };
       })
     );
     return rows.sort((a, b) => b.urgencyScore - a.urgencyScore).slice(0, 6);
-  }, [districts, clusters]);
+  }, [districts]);
 
   const refetchAll = () => {
     void districtsQuery.refetch();
-    void outbreaksQuery.refetch();
     void alertsQuery.refetch();
     void inventoryQuery.refetch();
   };
@@ -159,7 +140,7 @@ export function AdminOverviewPage() {
         <AdminSkeleton cards={5} rows={6} />
       ) : hasError ? (
         <AdminErrorState
-          message={(districtsQuery.error as Error)?.message || (outbreaksQuery.error as Error)?.message}
+          message={(districtsQuery.error as Error)?.message}
           onRetry={refetchAll}
         />
       ) : (
@@ -249,53 +230,16 @@ export function AdminOverviewPage() {
                 <div className="flex items-center gap-2">
                   <MapPin className="h-5 w-5" style={{ color: 'var(--doc-primary)' }} aria-hidden="true" />
                   <h2 className="font-heading text-base font-bold" style={{ color: 'var(--doc-text)' }}>
-                    {t('adminPortal.mapTitle', 'District Surveillance Map')}
+                    {t('adminPortal.mapTitle', 'District SCD Care Map')}
                   </h2>
                 </div>
-                <span
-                  className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
-                  style={{
-                    backgroundColor: clusters.length > 0 ? 'var(--doc-safety-bg)' : 'var(--doc-primary-tint)',
-                    color: clusters.length > 0 ? '#C8102E' : 'var(--doc-primary)',
-                    border: `1px solid ${clusters.length > 0 ? 'var(--doc-safety-border)' : '#99F6E4'}`,
-                  }}
-                >
-                  {clusters.length > 0 ? (
-                    <>
-                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                      {clusters.length} {t('adminPortal.activeSignalsWord', 'surveillance signal(s)')}
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                      {t('adminPortal.noActiveSignals', 'No cluster signals')}
-                    </>
-                  )}
-                </span>
               </div>
 
               <DistrictLeafletMap
                 districts={districts}
-                clusters={clusters}
                 selectedDistrict={selectedDistrict}
                 onSelectDistrict={(d) => setSelectedDistrict((prev) => (prev === d ? null : d))}
               />
-
-              {clusters.length > 0 && (
-                <div
-                  className="rounded-[10px] px-3.5 py-2.5 text-xs font-semibold flex flex-wrap items-center justify-between gap-2"
-                  style={{
-                    backgroundColor: 'var(--doc-safety-bg)',
-                    border: '1px solid var(--doc-safety-border)',
-                    color: '#C8102E',
-                  }}
-                >
-                  <span>
-                    {clusters[0].district}: {clusters[0].caseCount} {clusters[0].symptomGroup}{' '}
-                    ({clusters[0].villages.join(', ')}) — {t('adminWs.surveillanceLabel', 'Surveillance signal, not a confirmed outbreak')}
-                  </span>
-                </div>
-              )}
             </section>
 
             {/* Ranked List of Areas Needing Attention */}
@@ -309,7 +253,7 @@ export function AdminOverviewPage() {
                     {t('adminPortal.priorityAreasTitle', 'Areas Needing Attention')}
                   </h2>
                   <p className="text-xs mt-0.5" style={{ color: 'var(--doc-text-secondary)' }}>
-                    {t('adminPortal.priorityAreasSub', 'Ranked by cluster signals, red flags, and overdue counts (<5 masked).')}
+                    {t('adminPortal.priorityAreasSub', 'Ranked by SCD red flags, high risk, and overdue counts (<5 masked).')}
                   </p>
                 </div>
               </div>
@@ -325,7 +269,7 @@ export function AdminOverviewPage() {
                       key={`${area.district}-${area.village}`}
                       className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors"
                       style={{
-                        borderLeft: area.hasCluster ? '4px solid #C8102E' : '4px solid transparent',
+                        borderLeft: area.redFlags > 0 ? '4px solid #C8102E' : '4px solid transparent',
                         backgroundColor:
                           selectedDistrict?.toLowerCase() === area.district.toLowerCase()
                             ? 'var(--doc-primary-tint)'
@@ -337,8 +281,8 @@ export function AdminOverviewPage() {
                           <span
                             className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
                             style={{
-                              backgroundColor: area.hasCluster ? '#C8102E' : 'var(--doc-primary-soft)',
-                              color: area.hasCluster ? '#FFFFFF' : 'var(--doc-primary)',
+                              backgroundColor: area.redFlags > 0 ? '#C8102E' : 'var(--doc-primary-soft)',
+                              color: area.redFlags > 0 ? '#FFFFFF' : 'var(--doc-primary)',
                             }}
                           >
                             {idx + 1}
@@ -346,14 +290,6 @@ export function AdminOverviewPage() {
                           <span className="font-heading text-sm font-bold truncate" style={{ color: 'var(--doc-text)' }}>
                             {area.village}
                           </span>
-                          {area.hasCluster && (
-                            <span
-                              className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase shrink-0"
-                              style={{ backgroundColor: '#C8102E', color: '#FFFFFF' }}
-                            >
-                              {t('adminPortal.signalTag', 'Signal')}
-                            </span>
-                          )}
                         </div>
                         <p className="mt-0.5 pl-7 text-xs" style={{ color: 'var(--doc-text-secondary)' }}>
                           {area.district} · {t('adminPortal.patientsShort', 'Patients')}: {maskSmallCount(area.patients)} ·{' '}

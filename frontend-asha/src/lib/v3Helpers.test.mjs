@@ -42,16 +42,16 @@ test('SMS fallback payload stays <= 160 chars with no patient name PII and build
 });
 
 test('offline voice extractor handles English, Marathi, and Hindi transcripts', () => {
-  const en = extractVoiceChips('Fever for 3 days, severe pain, BP 148/94');
+  const en = extractVoiceChips('Fever for 3 days, severe pain, missed dose');
   assert.equal(en.feverDays, 3);
   assert.equal(en.painScore, 8);
-  assert.equal(en.bpSystolic, 148);
+  assert.equal(en.missedDose, true);
   const mr = extractVoiceChips('ताप 2 दिवस आणि पाणी कमी पितो');
   assert.equal(mr.feverDays, 2);
   assert.equal(mr.lowFluid, true);
-  const hi = extractVoiceChips('बुखार 4 दिन और सांप काटा');
+  const hi = extractVoiceChips('बुखार 4 दिन और सांस फूल रही है');
   assert.equal(hi.feverDays, 4);
-  assert.equal(hi.snakebite, true);
+  assert.equal(hi.breathlessness, true);
 });
 
 test('duplicate detector matches Devanagari to Latin in same village and age +-1', () => {

@@ -1,13 +1,11 @@
-import { useState } from 'react';
 import { Activity, MessageSquareWarning, ShieldAlert, Sparkles } from 'lucide-react';
 import { extractVoiceChips } from '../lib/voiceExtract';
 import { buildSmsDeepLink, buildSmsPayload } from '../lib/smsFallback';
 import { Card } from './ui';
 
 /**
- * Phase 4 field decision-support helper embedded in AddEventPage:
- * - MUAC slider (8–18 cm) classifying NORMAL / MAM / SAM per WHO thresholds in rules.json
- * - Live explainable risk preview gauge (0–100 scaled display of deterministic rule score)
+ * Field decision-support helper embedded in AddEventPage:
+ * - Live explainable SCD risk preview gauge (0–100 scaled display of deterministic rule score)
  * - Multilingual (en/mr/hi) voice-chip preview from note transcript
  * - Ready SMS deep link on red flags (<= 160 chars, NO patient names)
  */
@@ -30,13 +28,9 @@ export function FieldRiskPreview({
   redFlags: string[];
   onApplySymptom?: (type: string) => void;
 }) {
-  const [muac, setMuac] = useState(13.2);
-  const [muacEnabled, setMuacEnabled] = useState(false);
-
-  const muacStatus = muac < 11.5 ? 'SAM' : muac < 12.5 ? 'MAM' : 'NORMAL';
   const chips = extractVoiceChips(notes);
 
-  // Exact deterministic rule contribution breakdown (scaled 0–100 for gauge display)
+  // Exact deterministic SCD rule contribution breakdown (scaled 0–100 for gauge display)
   const contributions: Array<{ label: string; points: number }> = [];
   if (type === 'fever' && feverDays >= 1) contributions.push({ label: 'Fever >= 1 day', points: 3 });
   if (type === 'fever' && feverDays >= 3) contributions.push({ label: 'Fever >= 3 days', points: 1 });
@@ -47,18 +41,16 @@ export function FieldRiskPreview({
   if (type === 'infection') contributions.push({ label: 'Recent infection', points: 2 });
   if (type === 'missed_dose') contributions.push({ label: 'Missed dose', points: 1 });
   if (type === 'pallor') contributions.push({ label: 'Pallor / yellow eyes', points: 2 });
-  if (muacEnabled && muacStatus === 'MAM') contributions.push({ label: 'MUAC MAM (11.5 to < 12.5 cm)', points: 3 });
-  if (muacEnabled && muacStatus === 'SAM') contributions.push({ label: 'MUAC SAM (< 11.5 cm)', points: 5 });
 
   const totalPoints = contributions.reduce((s, c) => s + c.points, 0);
-  const isRed = redFlags.length > 0 || (muacEnabled && muacStatus === 'SAM' && type === 'fever');
+  const isRed = redFlags.length > 0;
   const scaledGauge = isRed ? 100 : Math.min(100, Math.round((totalPoints / 12) * 100));
 
   const smsBody = buildSmsPayload({
     patientRef: patientRef || 'REF',
     facilityCode: 'PHC',
     levelCode: 'RED',
-    flagCodes: redFlags.length > 0 ? redFlags.map((f) => f.slice(0, 6)) : ['SAM'],
+    flagCodes: redFlags.length > 0 ? redFlags.map((f) => f.slice(0, 6)) : ['SCD'],
   });
   const smsHref = buildSmsDeepLink(phcPhone || '108', smsBody);
 
@@ -120,51 +112,6 @@ export function FieldRiskPreview({
         </div>
       )}
 
-      {/* MUAC Slider (8–18 cm, WHO 6–59m bands pending clinical review) */}
-      <div className="border-t border-border pt-3 space-y-2">
-        <label className="flex items-center justify-between gap-2 text-xs font-semibold text-ink">
-          <span className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={muacEnabled}
-              onChange={(e) => setMuacEnabled(e.target.checked)}
-              className="h-4 w-4 accent-brand"
-            />
-            Child MUAC check (6–59m, 8–18 cm)
-          </span>
-          {muacEnabled && (
-            <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                muacStatus === 'SAM'
-                  ? 'bg-risk-redflagBg text-risk-redflag'
-                  : muacStatus === 'MAM'
-                  ? 'bg-risk-moderateBg text-risk-moderate'
-                  : 'bg-risk-lowBg text-risk-low'
-              }`}
-            >
-              {muac.toFixed(1)} cm · {muacStatus}
-            </span>
-          )}
-        </label>
-        {muacEnabled && (
-          <>
-            <input
-              type="range"
-              min={8}
-              max={18}
-              step={0.1}
-              value={muac}
-              onChange={(e) => setMuac(parseFloat(e.target.value))}
-              className="w-full accent-brand"
-              aria-label="MUAC centimeters"
-            />
-            <p className="text-[11px] text-ink-secondary">
-              WHO bands (pending clinical review): SAM &lt; 11.5 cm · MAM 11.5 to &lt; 12.5 cm · Normal ≥ 12.5 cm
-            </p>
-          </>
-        )}
-      </div>
-
       {/* Offline Voice Keyword Chips */}
       {chips.symptoms.length > 0 && (
         <div className="border-t border-border pt-3 space-y-1.5">
@@ -183,11 +130,6 @@ export function FieldRiskPreview({
                 {sym}
               </button>
             ))}
-            {chips.bpSystolic && chips.bpDiastolic && (
-              <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink">
-                BP {chips.bpSystolic}/{chips.bpDiastolic}
-              </span>
-            )}
           </div>
         </div>
       )}

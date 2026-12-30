@@ -537,9 +537,6 @@ export function AdminPatientsPage() {
                   style={{ backgroundColor: 'var(--doc-bg)', border: '1.5px solid var(--doc-border)', color: 'var(--doc-text)' }}
                 >
                   <option>Sickle Cell</option>
-                  <option>Maternal / Pregnancy</option>
-                  <option>Child Nutrition</option>
-                  <option>Fever / Outbreak</option>
                 </select>
               </div>
 

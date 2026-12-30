@@ -132,7 +132,7 @@ export function AdminSuppliesPage() {
                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               </div>
               <p className="mt-2 font-heading text-3xl font-bold" style={{ color: '#C8102E' }}>{counts.stockout}</p>
-              <p className="text-[11px] mt-0.5" style={{ color: 'var(--doc-text-secondary)' }}>ASV / Blood O- / Oxygen alerts</p>
+              <p className="text-[11px] mt-0.5" style={{ color: 'var(--doc-text-secondary)' }}>Hydroxyurea / Blood O- / Oxygen alerts</p>
             </button>
 
             <button

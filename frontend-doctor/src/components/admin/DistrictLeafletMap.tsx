@@ -8,11 +8,10 @@ import {
   isAppOffline,
   maskSmallCount,
   type DistrictSummaryDto,
-  type OutbreakCluster,
 } from '@/api/adminApi';
 
 const SVG_NODES = [
-  { key: 'Amravati', name: 'Amravati (Melghat)', x: 115, y: 78 },
+  { key: 'Amravati', name: 'Amravati', x: 115, y: 78 },
   { key: 'Wardha', name: 'Wardha', x: 255, y: 155 },
   { key: 'Nagpur rural', name: 'Nagpur rural', x: 325, y: 105 },
   { key: 'Chandrapur', name: 'Chandrapur', x: 335, y: 235 },
@@ -21,12 +20,10 @@ const SVG_NODES = [
 
 export function DistrictLeafletMap({
   districts,
-  clusters,
   selectedDistrict,
   onSelectDistrict,
 }: {
   districts: DistrictSummaryDto[];
-  clusters: OutbreakCluster[];
   selectedDistrict?: string | null;
   onSelectDistrict?: (district: string) => void;
 }) {
@@ -77,49 +74,34 @@ export function DistrictLeafletMap({
     });
     tileLayer.addTo(map);
 
-    // Plot districts
+    // Plot districts (SCD counts only)
     Object.entries(DISTRICT_COORDS).forEach(([key, coord]) => {
       const stats = districts.find((d) => d.district.toLowerCase() === key.toLowerCase());
-      const cluster = clusters.find((c) => c.district.toLowerCase() === key.toLowerCase());
-      const isAlert = Boolean(cluster);
+      const hasRedFlag = Boolean(stats && stats.redFlags > 0);
       const isSelected = selectedDistrict?.toLowerCase() === key.toLowerCase();
 
       const marker = L.circleMarker([coord.lat, coord.lon], {
-        radius: isAlert ? 14 : isSelected ? 12 : 9,
-        color: isAlert ? '#B91C1C' : '#0F766E',
+        radius: hasRedFlag ? 14 : isSelected ? 12 : 9,
+        color: hasRedFlag ? '#B91C1C' : '#0F766E',
         weight: isSelected ? 3.5 : 2,
-        fillColor: isAlert ? '#C8102E' : '#0F766E',
-        fillOpacity: isAlert ? 0.42 : 0.25,
+        fillColor: hasRedFlag ? '#C8102E' : '#0F766E',
+        fillOpacity: hasRedFlag ? 0.35 : 0.25,
       }).addTo(map);
 
       const popupLines = [
         `<strong>${coord.label}</strong>`,
-        stats ? `Patients: ${maskSmallCount(stats.patients)} · High-risk: ${maskSmallCount(stats.highRisk)}` : 'District node',
-        cluster ? `<span style="color:#B91C1C;font-weight:700;">Signal: ${cluster.caseCount} ${cluster.symptomGroup} cases (${cluster.windowHours}h)</span>` : '',
+        stats ? `SCD Patients: ${maskSmallCount(stats.patients)} · High-risk: ${maskSmallCount(stats.highRisk)} · Red flags: ${maskSmallCount(stats.redFlags)}` : 'District node',
       ].filter(Boolean);
 
       marker.bindPopup(popupLines.join('<br/>'));
       marker.on('click', () => onSelectDistrict?.(key));
     });
 
-    // Plot exact cluster centroids
-    clusters.forEach((c) => {
-      if (!c.centroidLat || !c.centroidLon) return;
-      L.circle([c.centroidLat, c.centroidLon], {
-        radius: (c.radiusKm || 10) * 1000,
-        color: '#C8102E',
-        weight: 1.5,
-        dashArray: '4 4',
-        fillColor: '#C8102E',
-        fillOpacity: 0.12,
-      }).addTo(map);
-    });
-
     return () => {
       map.remove();
       mapRef.current = null;
     };
-  }, [tileFailed, districts, clusters, selectedDistrict, onSelectDistrict]);
+  }, [tileFailed, districts, selectedDistrict, onSelectDistrict]);
 
   if (tileFailed) {
     return (
@@ -171,10 +153,10 @@ export function DistrictLeafletMap({
               strokeWidth="2"
             />
             {SVG_NODES.map((node) => {
-              const hit = clusters.find((c) => c.district.toLowerCase() === node.key.toLowerCase());
               const stats = districts.find((d) => d.district.toLowerCase() === node.key.toLowerCase());
+              const hasRedFlag = Boolean(stats && stats.redFlags > 0);
               const isSelected = selectedDistrict?.toLowerCase() === node.key.toLowerCase();
-              const nodeColor = hit ? '#C8102E' : '#0F766E';
+              const nodeColor = hasRedFlag ? '#C8102E' : '#0F766E';
               return (
                 <g
                   key={node.key}
@@ -186,20 +168,20 @@ export function DistrictLeafletMap({
                     if (e.key === 'Enter' || e.key === ' ') onSelectDistrict?.(node.key);
                   }}
                 >
-                  {hit && (
-                    <circle cx={node.x} cy={node.y} r="24" fill="#FEE2E2" stroke="#C8102E" strokeOpacity="0.45" />
+                  {hasRedFlag && (
+                    <circle cx={node.x} cy={node.y} r="22" fill="#FEE2E2" stroke="#C8102E" strokeOpacity="0.45" />
                   )}
                   <circle
                     cx={node.x}
                     cy={node.y}
-                    r={hit ? 10 : isSelected ? 9 : 7}
+                    r={hasRedFlag ? 10 : isSelected ? 9 : 7}
                     fill={nodeColor}
                     stroke="#FFFFFF"
                     strokeWidth="2.5"
                   />
                   <text
                     x={node.x}
-                    y={node.y + (hit ? 36 : 23)}
+                    y={node.y + (hasRedFlag ? 34 : 23)}
                     textAnchor="middle"
                     fill="#1E293B"
                     fontSize="11"
@@ -215,11 +197,7 @@ export function DistrictLeafletMap({
                     fontSize="10"
                     fontWeight="700"
                   >
-                    {hit
-                      ? `${hit.caseCount} ${t('adminWs.casesWord', 'cases')}`
-                      : stats
-                      ? `${maskSmallCount(stats.patients)} pts`
-                      : ''}
+                    {stats ? `${maskSmallCount(stats.patients)} pts` : ''}
                   </text>
                 </g>
               );
@@ -240,7 +218,7 @@ export function DistrictLeafletMap({
       <p className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--doc-text-secondary)' }}>
         <span className="inline-flex items-center gap-1">
           <MapPin className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--doc-primary)' }} aria-hidden="true" />
-          {t('adminPortal.mapCoordsNote', 'Illustrative village-centroid coordinates. Surveillance signals are not confirmed outbreaks.')}
+          {t('adminPortal.mapCoordsNote', 'Illustrative village-centroid coordinates for synthetic SCD district totals.')}
         </span>
         <button
           type="button"

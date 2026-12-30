@@ -6,7 +6,6 @@ export function LimitsPage() {
     'This system does NOT diagnose any medical condition.',
     'This system does NOT prescribe medicines, recommend doses, or adjust treatment plans.',
     'The experimental ML model applies ONLY to sickle cell second-opinion estimates on synthetic data and NEVER overrides deterministic rules or red flags.',
-    'Outbreak cluster markers are illustrative surveillance signals, NOT confirmed public health outbreaks.',
     'Incentive amounts shown in the ASHA Ledger are illustrative placeholders, NOT official government rates.',
     'CSV exports are generic HMIS-style tables, NOT official government HMIS/RCH/NSCAEM templates.',
     'All patient records, lab dates, coordinates, and phone numbers in this demo are synthetic.',

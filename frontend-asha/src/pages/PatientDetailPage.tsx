@@ -347,11 +347,9 @@ export function PatientDetailPage() {
               </div>
 
               <div className="rounded-control border border-border bg-surface p-3">
-                <div className="text-ink-secondary">{t('pregnancyLabel', 'Pregnancy & trimester')}</div>
+                <div className="text-ink-secondary">{t('pregnancyLabel', 'Pregnancy context (SCD)')}</div>
                 <div className="mt-1 font-semibold text-ink">
-                  {patient.isPregnant
-                    ? `${t('pregnant')} (${t('trimesterLabel', 'Trimester')} ${patient.trimester || '—'})`
-                    : t('notPregnant', 'No')}
+                  {patient.isPregnant ? t('pregnant') : t('notPregnant', 'No')}
                 </div>
               </div>
 

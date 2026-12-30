@@ -89,7 +89,7 @@ export function PhcWorkspacePage() {
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [inventory, setInventory] = useState<InventoryRow[]>([]);
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
-  const [routeItem, setRouteItem] = useState('Anti-Snake Venom');
+  const [routeItem, setRouteItem] = useState('Hydroxyurea');
   const [routed, setRouted] = useState<RoutedFacility[]>([]);
   const [draftQty, setDraftQty] = useState<Record<string, number>>({});
   const [toast, setToast] = useState<string | null>(null);
@@ -124,7 +124,7 @@ export function PhcWorkspacePage() {
 
   useEffect(() => {
     void loadAll();
-    void runRouting('Anti-Snake Venom');
+    void runRouting('Hydroxyurea');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -294,13 +294,15 @@ export function PhcWorkspacePage() {
                 className="h-9 rounded-control border border-border bg-surface px-3 text-sm text-ink"
               >
                 {[
-                  'Anti-Snake Venom',
+                  'Hydroxyurea',
+                  'Folic acid',
+                  'Penicillin prophylaxis',
+                  'ORS packets',
+                  'Oxygen cylinders',
                   'Blood O-',
                   'Blood O+',
-                  'Oxygen cylinders',
-                  'Hydroxyurea stock',
-                  'IFA tablets',
-                  'ORS packets',
+                  'Blood A+',
+                  'Blood B+',
                 ].map((it) => (
                   <option key={it} value={it}>
                     {it}

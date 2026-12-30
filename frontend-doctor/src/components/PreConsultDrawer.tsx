@@ -142,12 +142,7 @@ export function PreConsultDrawer({
                   )}
                   {data.isPregnant && (
                     <Badge variant="high">
-                      {t('common.pregnant')} · T{data.trimester || '?'}
-                    </Badge>
-                  )}
-                  {data.malnutritionStatus && data.malnutritionStatus !== 'NORMAL' && (
-                    <Badge variant={data.malnutritionStatus === 'SAM' ? 'redFlag' : 'moderate'}>
-                      {data.malnutritionStatus} ({data.muacCm} cm)
+                      {t('common.pregnant')}
                     </Badge>
                   )}
                 </div>

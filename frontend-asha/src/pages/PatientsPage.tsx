@@ -223,7 +223,7 @@ export function PatientsPage() {
                   )}
                   {p.isPregnant && (
                     <span className="rounded px-2 py-0.5" style={{ backgroundColor: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA' }}>
-                      Pregnant · T{p.trimester || '?'}
+                      Pregnant (SCD context)
                     </span>
                   )}
                   {p.overdue && (

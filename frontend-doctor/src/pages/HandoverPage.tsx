@@ -392,7 +392,6 @@ export function HandoverPage() {
                   {handover.patient.isPregnant && (
                     <Badge variant="primary">
                       {t('common.pregnant')}
-                      {handover.patient.trimester ? ` · T${handover.patient.trimester}` : ''}
                     </Badge>
                   )}
                   {handover.patient.onHydroxyurea && (
@@ -814,7 +813,7 @@ export function HandoverPage() {
                 <span className="text-slate-500">{t('handover.pregnancyStatus')}:</span>{' '}
                 <strong>
                   {handover.patient.isPregnant
-                    ? `${t('common.pregnant')}${handover.patient.trimester ? ` (T${handover.patient.trimester})` : ''}`
+                    ? t('common.pregnant')
                     : t('handover.notPregnant')}
                 </strong>
               </div>
