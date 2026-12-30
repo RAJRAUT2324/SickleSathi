@@ -29,7 +29,7 @@ Error format: `{ "error": "ERROR_CODE", "message": "Human readable explanation" 
 - `POST /api/events` & `POST /api/sync` — Append-only idempotent event ingestion (`clientEventId`).
 - `POST /api/sync/push` & `GET /api/sync/pull?since=ISO` — Batch events + versioned patient field-level merge (`sync_conflicts` created on critical fields `genotype`, `isPregnant`, `consent`).
 - `GET /api/sync/conflicts` & `PATCH /api/sync/conflicts/{id}/resolve` (`PHC_NURSE`, `DOCTOR`, `ADMIN`).
-- `GET /api/tasks`, `PATCH /api/tasks/{id}`, `GET/POST /api/referrals`, `PATCH /api/referrals/{id}`, `GET/POST /api/households`, `GET/PUT /api/patients/{id}/pregnancy`, `POST /api/counseling/calculate`.
+- `GET /api/tasks`, `PATCH /api/tasks/{id}`, `GET/POST /api/referrals`, `PATCH /api/referrals/{id}`, `GET/POST /api/households`, `GET/PUT /api/patients/{id}/pregnancy` (boolean SCD context flag only), `POST /api/counseling/calculate`.
 
 ## Alerts, Inventory, Routing & Tele-Consults
 - `GET /api/alerts` (`PHC_NURSE`, `DOCTOR`, `ADMIN`) — Sorted by severity then rule score.
@@ -40,8 +40,7 @@ Error format: `{ "error": "ERROR_CODE", "message": "Human readable explanation" 
 - `GET /api/inventory/route?item=&lat=&lng=` (`ASHA`, `PHC_NURSE`, `DOCTOR`, `ADMIN`) — Ranks facilities with stock `> 0` by distance from 2dsphere coordinates.
 - `GET /api/tele-consults`, `POST /api/tele-consults` (`<= 1 MB` per image ref), `PATCH /api/tele-consults/{id}/review` (`DOCTOR`).
 
-## Surveillance, Incentives, Exports & Doctor Portal
-- `GET /api/outbreaks/heatmap` (`DOCTOR`, `ADMIN`, `PHC_NURSE`) — Clusters recent symptom events per `rules.json` thresholds (`"Surveillance signal, not a confirmed outbreak"`).
+## Incentives, Exports & Doctor Portal
 - `GET /api/incentives`, `GET /api/incentives/rates`, `PATCH /api/incentives/{id}/approve` (`ADMIN`).
 - `GET /api/exports/csv?type=patients|referrals|alerts|inventory` (`ADMIN`, `DOCTOR`) — Generic HMIS-style illustrative CSV.
 - `GET /api/doctor/overview`, `/doctor/analytics`, `/doctor/referrals`, `/doctor/patients`, `/patients/{id}/handover`, `GET/PUT /api/rules` (`DOCTOR`).
