@@ -1,7 +1,7 @@
 import { RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { Label, Select } from '@/components/ui/form';
+import { Select } from '@/components/ui/form';
 import type { FilterParams } from '@/types/contract';
 
 export interface LocationFilterOptions {
@@ -14,10 +14,12 @@ export function LocationFilters({
   filters,
   options,
   onChange,
+  rightSlot,
 }: {
   filters: FilterParams;
   options: LocationFilterOptions;
   onChange: (next: FilterParams) => void;
+  rightSlot?: React.ReactNode;
 }) {
   const { t } = useTranslation();
 
@@ -34,11 +36,10 @@ export function LocationFilters({
   const hasFilters = Boolean(filters.district || filters.phc || filters.village);
 
   return (
-    <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
-      <div className="min-w-[180px] flex-1 space-y-1.5">
-        <Label htmlFor="filter-district">{t('common.district')}</Label>
+    <div className="flex flex-wrap items-center gap-2.5 rounded-card border border-border bg-white p-3 shadow-card">
+      <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
         <Select
-          id="filter-district"
+          aria-label={t('common.district')}
           value={filters.district ?? ''}
           onChange={(e) =>
             onChange({
@@ -47,20 +48,18 @@ export function LocationFilters({
               village: undefined,
             })
           }
+          className="h-9 min-w-[140px] flex-1 sm:flex-none sm:w-[170px] bg-surface text-sm"
         >
-          <option value="">{t('common.all')}</option>
+          <option value="">{t('common.district')}: {t('common.all')}</option>
           {options.districts.map((d) => (
             <option key={d} value={d}>
               {d}
             </option>
           ))}
         </Select>
-      </div>
 
-      <div className="min-w-[180px] flex-1 space-y-1.5">
-        <Label htmlFor="filter-phc">{t('common.phc')}</Label>
         <Select
-          id="filter-phc"
+          aria-label={t('common.phc')}
           value={filters.phc ?? ''}
           onChange={(e) =>
             onChange({
@@ -69,20 +68,18 @@ export function LocationFilters({
               village: undefined,
             })
           }
+          className="h-9 min-w-[140px] flex-1 sm:flex-none sm:w-[180px] bg-surface text-sm"
         >
-          <option value="">{t('common.all')}</option>
+          <option value="">{t('common.phc')}: {t('common.all')}</option>
           {availablePhcs.map((p) => (
             <option key={p.name} value={p.name}>
               {p.name}
             </option>
           ))}
         </Select>
-      </div>
 
-      <div className="min-w-[180px] flex-1 space-y-1.5">
-        <Label htmlFor="filter-village">{t('common.village')}</Label>
         <Select
-          id="filter-village"
+          aria-label={t('common.village')}
           value={filters.village ?? ''}
           onChange={(e) =>
             onChange({
@@ -90,26 +87,30 @@ export function LocationFilters({
               village: e.target.value || undefined,
             })
           }
+          className="h-9 min-w-[140px] flex-1 sm:flex-none sm:w-[165px] bg-surface text-sm"
         >
-          <option value="">{t('common.all')}</option>
+          <option value="">{t('common.village')}: {t('common.all')}</option>
           {availableVillages.map((v) => (
             <option key={v.name} value={v.name}>
               {v.name}
             </option>
           ))}
         </Select>
+
+        {hasFilters && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onChange({})}
+            className="h-9 px-2.5 text-xs shrink-0"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('common.clearFilters')}
+          </Button>
+        )}
       </div>
 
-      {hasFilters && (
-        <Button
-          variant="outline"
-          onClick={() => onChange({})}
-          className="shrink-0"
-        >
-          <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          {t('common.clearFilters')}
-        </Button>
-      )}
+      {rightSlot && <div className="flex flex-wrap items-center gap-1.5 shrink-0">{rightSlot}</div>}
     </div>
   );
 }

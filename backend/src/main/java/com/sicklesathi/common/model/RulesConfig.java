@@ -32,6 +32,8 @@ public class RulesConfig {
         private Integer max;
         private int points;
         private String category;
+        private String source;
+        private String reviewStatus = "pending clinical review";
 
         public String getId() { return id; }
         public void setId(String id) { this.id = id; }
@@ -51,6 +53,10 @@ public class RulesConfig {
         public void setPoints(int points) { this.points = points; }
         public String getCategory() { return category; }
         public void setCategory(String category) { this.category = category; }
+        public String getSource() { return source; }
+        public void setSource(String source) { this.source = source; }
+        public String getReviewStatus() { return reviewStatus; }
+        public void setReviewStatus(String reviewStatus) { this.reviewStatus = reviewStatus; }
     }
 
     public static class RedFlagRule {
@@ -58,6 +64,9 @@ public class RulesConfig {
         private String label;
         private String message = "Refer Immediately";
         private boolean enabled = true;
+        private String pathway = "sickle_cell";
+        private String source;
+        private String reviewStatus = "pending clinical review";
 
         public String getId() { return id; }
         public void setId(String id) { this.id = id; }
@@ -67,6 +76,12 @@ public class RulesConfig {
         public void setMessage(String message) { this.message = message; }
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getPathway() { return pathway; }
+        public void setPathway(String pathway) { this.pathway = pathway; }
+        public String getSource() { return source; }
+        public void setSource(String source) { this.source = source; }
+        public String getReviewStatus() { return reviewStatus; }
+        public void setReviewStatus(String reviewStatus) { this.reviewStatus = reviewStatus; }
     }
 
     @Id
@@ -77,10 +92,17 @@ public class RulesConfig {
     private int referralEscalationHours = 24;
     private int lookbackDays = 14;
     private int cbcDueDays = 75;
+    private int vaccineIntervalDays = 365;
     private int overdueVisitDays = 30;
     private int severelyOverdueVisitDays = 60;
     private double extremeTempLowC = 15.0;
     private double extremeTempHighC = 38.0;
+    private double weatherHighHumidityPct = 80.0;
+    private double weatherHighWindKmh = 30.0;
+    private int weatherModifierPoints = 1;
+    private int missionListSize = 5;
+    private String smsFormatVersion = "SS1";
+    private String reviewStatus = "pending clinical review";
     private Thresholds thresholds = new Thresholds();
     private List<WeightRule> weights = new ArrayList<>();
     private List<RedFlagRule> redFlags = new ArrayList<>();
@@ -101,6 +123,8 @@ public class RulesConfig {
     public void setLookbackDays(int lookbackDays) { this.lookbackDays = lookbackDays; }
     public int getCbcDueDays() { return cbcDueDays; }
     public void setCbcDueDays(int cbcDueDays) { this.cbcDueDays = cbcDueDays; }
+    public int getVaccineIntervalDays() { return vaccineIntervalDays; }
+    public void setVaccineIntervalDays(int vaccineIntervalDays) { this.vaccineIntervalDays = vaccineIntervalDays; }
     public int getOverdueVisitDays() { return overdueVisitDays; }
     public void setOverdueVisitDays(int overdueVisitDays) { this.overdueVisitDays = overdueVisitDays; }
     public int getSeverelyOverdueVisitDays() { return severelyOverdueVisitDays; }
@@ -109,6 +133,18 @@ public class RulesConfig {
     public void setExtremeTempLowC(double extremeTempLowC) { this.extremeTempLowC = extremeTempLowC; }
     public double getExtremeTempHighC() { return extremeTempHighC; }
     public void setExtremeTempHighC(double extremeTempHighC) { this.extremeTempHighC = extremeTempHighC; }
+    public double getWeatherHighHumidityPct() { return weatherHighHumidityPct; }
+    public void setWeatherHighHumidityPct(double weatherHighHumidityPct) { this.weatherHighHumidityPct = weatherHighHumidityPct; }
+    public double getWeatherHighWindKmh() { return weatherHighWindKmh; }
+    public void setWeatherHighWindKmh(double weatherHighWindKmh) { this.weatherHighWindKmh = weatherHighWindKmh; }
+    public int getWeatherModifierPoints() { return weatherModifierPoints; }
+    public void setWeatherModifierPoints(int weatherModifierPoints) { this.weatherModifierPoints = weatherModifierPoints; }
+    public int getMissionListSize() { return missionListSize; }
+    public void setMissionListSize(int missionListSize) { this.missionListSize = missionListSize; }
+    public String getSmsFormatVersion() { return smsFormatVersion; }
+    public void setSmsFormatVersion(String smsFormatVersion) { this.smsFormatVersion = smsFormatVersion; }
+    public String getReviewStatus() { return reviewStatus; }
+    public void setReviewStatus(String reviewStatus) { this.reviewStatus = reviewStatus; }
     public Thresholds getThresholds() { return thresholds; }
     public void setThresholds(Thresholds thresholds) { this.thresholds = thresholds; }
     public List<WeightRule> getWeights() { return weights; }

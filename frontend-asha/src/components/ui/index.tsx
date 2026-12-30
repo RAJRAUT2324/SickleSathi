@@ -9,9 +9,9 @@ export function cn(...inputs: ClassValue[]) {
 export function BrandMark({ size = 32 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect width="36" height="36" rx="9" fill="#FDECEF" />
-      <path d="M18 6.5C18 6.5 9.5 15.8 9.5 21.6C9.5 26.3 13.3 29.8 18 29.8C22.7 29.8 26.5 26.3 26.5 21.6C26.5 15.8 18 6.5 18 6.5Z" fill="#C8102E" />
-      <path d="M15.2 19.6C13.8 21.5 14.3 24.4 16.4 25.6" stroke="#FFFFFF" strokeWidth="2.1" strokeLinecap="round" />
+      <rect width="36" height="36" rx="9" fill="#F0FDFA" stroke="#0F766E" strokeWidth="1.2" strokeOpacity="0.4" />
+      <path d="M18 6.5L27 10.2V17.4C27 23.1 23.1 27.6 18 29.5C12.9 27.6 9 23.1 9 17.4V10.2L18 6.5Z" fill="#FFFFFF" stroke="#0F766E" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M18 13.5V22.5M13.5 18H22.5" stroke="#B91C1C" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   );
 }
@@ -30,8 +30,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       lg: 'min-h-[48px] px-5 py-3 text-base',
     };
     const variants = {
-      primary: 'bg-brand text-white hover:bg-brand-hover',
-      secondary: 'border border-border bg-white text-ink hover:bg-surface',
+      primary: 'bg-[#0F766E] text-white hover:bg-[#115E59]',
+      secondary: 'border-[1.5px] border-border bg-white text-ink hover:bg-[#F0FDFA] hover:border-[#0F766E]',
       ghost: 'text-ink-secondary hover:bg-surface hover:text-ink',
       danger: 'bg-risk-redflag text-white hover:bg-red-800',
     };
@@ -86,9 +86,9 @@ export function EmptyState({ icon, title, description, action }: { icon: React.R
 export function AlertBox({ variant = 'info', children, className }: { variant?: 'info' | 'warning' | 'danger' | 'success'; children: React.ReactNode; className?: string }) {
   const styles = {
     info: 'border-border bg-surface text-ink',
-    warning: 'border-amber-300 bg-risk-moderateBg text-amber-900',
-    danger: 'border-red-300 bg-risk-redflagBg text-red-900',
-    success: 'border-green-300 bg-risk-lowBg text-green-900',
+    warning: 'border-risk-high/35 bg-risk-highBg text-risk-high',
+    danger: 'border-risk-redflag/35 bg-risk-redflagBg text-risk-redflag',
+    success: 'border-risk-low/35 bg-risk-lowBg text-risk-low',
   };
   return (
     <div role={variant === 'danger' ? 'alert' : 'status'} className={cn('rounded-card border p-4 text-sm', styles[variant], className)}>

@@ -7,8 +7,17 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import joblib
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
+
+from rag.engine import answer_agent_question, explain_deidentified
+from voice_service import (
+    MAX_STT_BYTES,
+    MAX_STT_SECONDS,
+    normalize_voice_note,
+    transcribe_audio_bytes,
+    verify_stt_auth,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("sicklesathi-ml")
@@ -84,6 +93,23 @@ def _build_transformed_feature_names(model: Any, meta: Dict[str, Any]) -> List[s
     return names
 
 
+def _apply_step_numpy(step: Any, X: np.ndarray) -> np.ndarray:
+    """Applies fitted sklearn imputer/scaler steps purely in NumPy (avoids pandas import)."""
+    if hasattr(step, "statistics_"):
+        out = X.copy().astype(float)
+        stats = np.asarray(step.statistics_, dtype=float)
+        mask = np.isnan(out)
+        if mask.any():
+            out[mask] = np.take(stats, np.where(mask)[1])
+        return out
+    if hasattr(step, "mean_") and hasattr(step, "scale_"):
+        mean = np.asarray(step.mean_, dtype=float)
+        scale = np.asarray(step.scale_, dtype=float)
+        safe_scale = np.where(scale == 0.0, 1.0, scale)
+        return (X.astype(float) - mean) / safe_scale
+    return X
+
+
 def _predict_without_pandas(model: Any, meta: Dict[str, Any], row: Dict[str, Any]) -> Tuple[float, np.ndarray]:
     """
     Runs the fitted sklearn Pipeline (ColumnTransformer + Classifier) using pure NumPy arrays
@@ -99,12 +125,27 @@ def _predict_without_pandas(model: Any, meta: Dict[str, Any], row: Dict[str, Any
         pre = model.named_steps["preprocessor"]
         clf = model.named_steps["classifier"]
         num_pipe = pre.named_transformers_["num"]
-        X_num = num_pipe.transform(num_vec)
+        X_num = num_vec
+        if hasattr(num_pipe, "steps"):
+            for _, step in num_pipe.steps:
+                X_num = _apply_step_numpy(step, X_num)
+        else:
+            X_num = _apply_step_numpy(num_pipe, X_num)
+
         if cat_cols and "cat" in pre.named_transformers_:
             cat_pipe = pre.named_transformers_["cat"]
-            X_cat = cat_pipe.transform(cat_vec)
-            if hasattr(X_cat, "toarray"):
-                X_cat = X_cat.toarray()
+            enc = cat_pipe.named_steps.get("encoder") if hasattr(cat_pipe, "named_steps") else cat_pipe
+            if enc is not None and hasattr(enc, "categories_"):
+                parts = []
+                for col_idx, cats in enumerate(enc.categories_):
+                    val = str(cat_vec[0, col_idx])
+                    onehot = np.array([[1.0 if str(c) == val else 0.0 for c in cats]], dtype=float)
+                    parts.append(onehot)
+                X_cat = np.hstack(parts) if parts else np.zeros((1, 0), dtype=float)
+            else:
+                X_cat = cat_pipe.transform(cat_vec)
+                if hasattr(X_cat, "toarray"):
+                    X_cat = X_cat.toarray()
             X_proc = np.hstack([X_num, X_cat])
         else:
             X_proc = X_num
@@ -199,8 +240,73 @@ def _map_input_to_model_row(payload: Dict[str, Any], meta: Dict[str, Any]) -> Tu
     return row, input_mode, imputed
 
 
-def _top_features(model: Any, feature_names: List[str], x_proc: np.ndarray, top_k: int = 5) -> List[Dict[str, Any]]:
-    clf = model.named_steps.get("classifier") if hasattr(model, "named_steps") else model
+def _unwrap_estimator(clf: Any) -> Any:
+    """Unwrap CalibratedClassifierCV / FrozenEstimator to reach the fitted base estimator."""
+    if hasattr(clf, "calibrated_classifiers_") and clf.calibrated_classifiers_:
+        inner = clf.calibrated_classifiers_[0]
+        if hasattr(inner, "estimator"):
+            est = inner.estimator
+            if hasattr(est, "estimator") and not hasattr(est, "feature_importances_") and not hasattr(est, "coef_"):
+                return est.estimator
+            return est
+    if hasattr(clf, "estimator"):
+        return clf.estimator
+    return clf
+
+
+def _compute_shap_features(model: Any, feature_names: List[str], x_proc: np.ndarray, top_k: int = 5) -> Optional[List[Dict[str, Any]]]:
+    """
+    Computes REAL SHAP values using shap.TreeExplainer on the fitted tree classifier.
+    Returns None cleanly if shap is not installed or incompatible (never simulates SHAP).
+    """
+    try:
+        import shap  # type: ignore
+
+        raw_clf = model.named_steps.get("classifier") if hasattr(model, "named_steps") else model
+        clf = _unwrap_estimator(raw_clf)
+        explainer = shap.TreeExplainer(clf)
+        x_2d = np.asarray(x_proc, dtype=float).reshape(1, -1)
+        vals = explainer.shap_values(x_2d)
+
+        # Handle sklearn binary classification shapes across shap versions
+        if isinstance(vals, list) and len(vals) >= 2:
+            sv = np.asarray(vals[1][0], dtype=float)
+        else:
+            arr = np.asarray(vals, dtype=float)
+            if arr.ndim == 3 and arr.shape[-1] >= 2:
+                sv = arr[0, :, 1]
+            elif arr.ndim == 2:
+                sv = arr[0]
+            else:
+                return None
+
+        names = feature_names if len(feature_names) == len(sv) else [f"feature_{i}" for i in range(len(sv))]
+        pairs = []
+        for name, s in zip(names, sv):
+            sf = float(s)
+            direction = "increases_risk" if sf > 0.005 else ("decreases_risk" if sf < -0.005 else "neutral")
+            pairs.append((name, abs(sf), round(sf, 4), direction))
+        pairs.sort(key=lambda item: item[1], reverse=True)
+        return [
+            {"feature": name, "importance": round(mag, 4), "shapValue": signed, "direction": direction}
+            for name, mag, signed, direction in pairs[:top_k]
+        ]
+    except Exception as exc:
+        logger.debug("SHAP TreeExplainer unavailable (falling back to global importance): %s", exc)
+        return None
+
+
+def _top_features(model: Any, feature_names: List[str], x_proc: np.ndarray, top_k: int = 5) -> Tuple[List[Dict[str, Any]], str, str]:
+    shap_feats = _compute_shap_features(model, feature_names, x_proc, top_k=top_k)
+    if shap_feats is not None:
+        return (
+            shap_feats,
+            "shap_tree_explainer",
+            "Top factors computed via real SHAP TreeExplainer on the synthetic model.",
+        )
+
+    raw_clf = model.named_steps.get("classifier") if hasattr(model, "named_steps") else model
+    clf = _unwrap_estimator(raw_clf)
     importances = None
     if hasattr(clf, "feature_importances_"):
         importances = np.asarray(clf.feature_importances_, dtype=float)
@@ -208,22 +314,25 @@ def _top_features(model: Any, feature_names: List[str], x_proc: np.ndarray, top_
         importances = np.abs(np.asarray(clf.coef_[0], dtype=float))
 
     if importances is None or len(importances) == 0:
-        return []
+        return [], "unavailable", "Feature importance unavailable."
 
     if len(feature_names) != len(importances):
         feature_names = [f"feature_{i}" for i in range(len(importances))]
 
-    # Weight global importance by magnitude of deviation from median-scaled 0 when available
     pairs = []
     for name, imp, val in zip(feature_names, importances, x_proc[: len(importances)]):
         direction = "elevated" if float(val) > 0.25 else ("lower" if float(val) < -0.25 else "baseline")
         pairs.append((name, float(imp), direction))
 
     pairs.sort(key=lambda item: item[1], reverse=True)
-    return [
-        {"feature": name, "importance": round(imp, 4), "direction": direction}
-        for name, imp, direction in pairs[:top_k]
-    ]
+    return (
+        [
+            {"feature": name, "importance": round(imp, 4), "direction": direction}
+            for name, imp, direction in pairs[:top_k]
+        ],
+        "global_feature_importance_fallback",
+        "SHAP unavailable in this runtime; showing clearly labeled global model feature importances (not per-patient SHAP).",
+    )
 
 
 @asynccontextmanager
@@ -295,11 +404,102 @@ def predict(req: PredictRequest) -> Dict[str, Any]:
     else:
         label = "LOW_RISK_SIGNAL"
 
+    top_feats, explanation_source, explanation_note = _top_features(
+        model, state.get("transformed_feature_names", []), x_proc
+    )
+
     return {
         "probability": round(prob, 4),
         "label": label,
-        "topFeatures": _top_features(model, state.get("transformed_feature_names", []), x_proc),
+        "topFeatures": top_feats,
+        "explanationSource": explanation_source,
+        "explanationNote": explanation_note,
         "disclaimer": DISCLAIMER,
         "inputMode": input_mode,
         "imputedDefaults": imputed,
     }
+
+
+class RagExplainRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")  # drops any unexpected identifying fields defensively
+
+    age_band: Optional[str] = "18_to_39"
+    sex: Optional[str] = "unknown"
+    genotype: Optional[str] = "unknown"
+    is_pregnant: Optional[bool] = False
+    on_hydroxyurea: Optional[bool] = False
+    score: Optional[int] = 0
+    level: Optional[str] = "LOW"
+    red_flag_reasons: Optional[List[str]] = Field(default_factory=list)
+    fired_rules: Optional[List[Dict[str, Any]]] = Field(default_factory=list)
+    ml_output: Optional[Dict[str, Any]] = None
+    weather_flags: Optional[Dict[str, Any]] = None
+    ruleEngine: Optional[Dict[str, Any]] = None
+    mlSecondOpinion: Optional[Dict[str, Any]] = None
+    weatherContext: Optional[Dict[str, Any]] = None
+    patientContext: Optional[Dict[str, Any]] = None
+    trigger_facts: Optional[List[Dict[str, Any]]] = Field(default_factory=list)
+    lang: Optional[str] = None
+    language: Optional[str] = "en"
+
+
+@app.post("/rag/explain")
+def rag_explain(req: RagExplainRequest) -> Dict[str, Any]:
+    return explain_deidentified(req.model_dump())
+
+
+class AgentAskRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    question: str = Field(..., min_length=1, max_length=1000)
+    language: Optional[str] = "en"
+    patient_context: Optional[Dict[str, Any]] = Field(default_factory=dict)
+
+
+@app.post("/agent/ask")
+def agent_ask(req: AgentAskRequest) -> Dict[str, Any]:
+    return answer_agent_question(req.model_dump())
+
+
+class VoiceNormalizeRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    transcript: str = Field(..., min_length=1, max_length=4000)
+    language: Optional[str] = "en"
+    patient_name_tokens: Optional[List[str]] = Field(default_factory=list)
+
+
+@app.post("/voice/normalize")
+def voice_normalize(req: VoiceNormalizeRequest) -> Dict[str, Any]:
+    return normalize_voice_note(req.transcript, req.language or "en", req.patient_name_tokens or [])
+
+
+@app.post("/stt/transcribe")
+async def stt_transcribe(
+    file: UploadFile = File(...),
+    language: Optional[str] = Form(None),
+    duration_seconds: Optional[float] = Form(None),
+    provider: Optional[str] = Form(None),
+    authorization: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    if not verify_stt_auth(authorization):
+        raise HTTPException(status_code=401, detail="Authentication required for /stt/transcribe.")
+    if duration_seconds is not None and duration_seconds > MAX_STT_SECONDS:
+        raise HTTPException(status_code=400, detail=f"Audio exceeds maximum duration of {int(MAX_STT_SECONDS)} seconds.")
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="Empty audio upload.")
+    if len(data) > MAX_STT_BYTES:
+        raise HTTPException(status_code=413, detail="Audio exceeds maximum upload size of 5 MB.")
+    try:
+        return transcribe_audio_bytes(
+            data=data,
+            filename=file.filename or "audio.webm",
+            content_type=file.content_type or "audio/webm",
+            language=language,
+            provider=provider,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"STT transcription failed: {exc}")

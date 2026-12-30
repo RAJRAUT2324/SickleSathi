@@ -1,21 +1,51 @@
 import {
+  AgentMessageDto,
   AuthUser,
   CounselingResponse,
   CreateEventPayload,
+  DistrictSummary,
   Household,
+  PagedPatientsResponse,
   PatientDetail,
   PatientEvent,
   PriorityListItem,
   Referral,
   ReferralStatus,
+  RiskAssessmentResponse,
   RiskSnapshot,
+  ScopeMode,
   TaskItem,
   TaskStatus,
+  TodaySummary,
+  VisitsScheduleResponse,
+  WeatherContext,
 } from '../types';
 import { offlineDb } from './db';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 const AUTH_STORAGE_KEY = 'sicklesathi_asha_auth';
+const SIM_OFFLINE_KEY = 'sicklesathi_sim_offline';
+
+export function isSimulatedOffline(): boolean {
+  try {
+    return localStorage.getItem(SIM_OFFLINE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setSimulatedOffline(val: boolean): void {
+  try {
+    localStorage.setItem(SIM_OFFLINE_KEY, val ? 'true' : 'false');
+    window.dispatchEvent(new CustomEvent('sicklesathi:sim-offline', { detail: val }));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function isEffectivelyOnline(): boolean {
+  return navigator.onLine && !isSimulatedOffline();
+}
 
 export function getStoredAuth(): AuthUser | null {
   try {
@@ -35,6 +65,9 @@ export function clearAuth(): void {
 }
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (isSimulatedOffline() && path !== '/auth/login') {
+    throw new Error('Offline mode simulated — request queued locally');
+  }
   const auth = getStoredAuth();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -45,6 +78,11 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   }
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  if (res.status === 401 && path !== '/auth/login') {
+    // Clear auth & cached sensitive data on revocation / expiry
+    clearAuth();
+    offlineDb.cachedPriorityList.clear().catch(() => {});
+  }
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {
@@ -94,6 +132,69 @@ export const api = {
 
   async getPatientTimeline(id: string): Promise<{ patientId: string; events: PatientEvent[]; riskHistory: RiskSnapshot[] }> {
     return apiFetch(`/patients/${id}/timeline`);
+  },
+
+  async getPatients(params: {
+    q?: string;
+    district?: string;
+    village?: string;
+    risk?: string;
+    genotype?: string;
+    pregnant?: boolean;
+    overdue?: boolean;
+    sort?: string;
+    page?: number;
+    size?: number;
+    scope?: ScopeMode;
+  }): Promise<PagedPatientsResponse> {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.district && params.district !== 'ALL') qs.set('district', params.district);
+    if (params.village && params.village !== 'ALL') qs.set('village', params.village);
+    if (params.risk && params.risk !== 'ALL') qs.set('risk', params.risk);
+    if (params.genotype && params.genotype !== 'ALL') qs.set('genotype', params.genotype);
+    if (params.pregnant) qs.set('pregnant', 'true');
+    if (params.overdue) qs.set('overdue', 'true');
+    if (params.sort) qs.set('sort', params.sort);
+    if (params.page !== undefined) qs.set('page', String(params.page));
+    if (params.size !== undefined) qs.set('size', String(params.size));
+    if (params.scope) qs.set('scope', params.scope);
+    return apiFetch<PagedPatientsResponse>(`/patients?${qs.toString()}`);
+  },
+
+  async getDistricts(scope: ScopeMode = 'MY_VILLAGE'): Promise<DistrictSummary[]> {
+    return apiFetch<DistrictSummary[]>(`/districts?scope=${encodeURIComponent(scope)}`);
+  },
+
+  async getTodaySummary(): Promise<TodaySummary> {
+    return apiFetch<TodaySummary>('/today-summary');
+  },
+
+  async getPatientSchedule(id: string): Promise<VisitsScheduleResponse> {
+    return apiFetch<VisitsScheduleResponse>(`/patients/${id}/schedule`);
+  },
+
+  async getRiskAssessment(id: string, lang: string): Promise<RiskAssessmentResponse> {
+    return apiFetch<RiskAssessmentResponse>(`/patients/${id}/risk-assessment?lang=${encodeURIComponent(lang)}`);
+  },
+
+  async getWeather(district?: string, village?: string): Promise<WeatherContext> {
+    const qs = new URLSearchParams();
+    if (district) qs.set('district', district);
+    if (village) qs.set('village', village);
+    const suffix = qs.toString();
+    return apiFetch<WeatherContext>(`/weather${suffix ? `?${suffix}` : ''}`);
+  },
+
+  async getAgentMessages(patientId: string): Promise<AgentMessageDto[]> {
+    return apiFetch<AgentMessageDto[]>(`/patients/${patientId}/agent/messages`);
+  },
+
+  async askAgent(patientId: string, question: string, lang: string): Promise<AgentMessageDto> {
+    return apiFetch<AgentMessageDto>(`/patients/${patientId}/agent/ask`, {
+      method: 'POST',
+      body: JSON.stringify({ question, lang }),
+    });
   },
 
   async createEvent(payload: CreateEventPayload) {
@@ -201,6 +302,49 @@ export const api = {
     referToCounselor: boolean;
   }): Promise<CounselingResponse> {
     return apiFetch<CounselingResponse>('/counseling/calculate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async checkDuplicate(payload: {
+    name: string;
+    village: string;
+    age: number;
+  }): Promise<Array<{ id: string; syntheticId: string; name: string; village: string; age: number; similarity: number }>> {
+    return apiFetch('/patients/check-duplicate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getAshaUsers(village?: string): Promise<Array<{ id: string; username: string; name: string; village?: string; district?: string; phc?: string }>> {
+    const qs = village ? `?village=${encodeURIComponent(village)}` : '';
+    return apiFetch(`/users/asha${qs}`);
+  },
+
+  async createPatient(payload: {
+    name: string;
+    age: number;
+    sex: 'F' | 'M' | 'O';
+    district: string;
+    village: string;
+    phone?: string;
+    genotype: 'SS' | 'SC' | 'Sbeta0' | 'Carrier' | 'Unknown';
+    onHydroxyurea: boolean;
+    isPregnant: boolean;
+    priorCrises12m: number;
+    lastVisitDate?: string;
+    abhaId?: string;
+    provisionalId?: string;
+    householdId?: string;
+    newHousehold?: { headName: string; village: string; district: string };
+    assignedAsha?: string;
+    phc?: string;
+    careConsentGranted: boolean;
+    geneticConsentGranted: boolean;
+  }): Promise<{ id: string; syntheticId: string; name: string }> {
+    return apiFetch('/patients', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

@@ -85,6 +85,7 @@ public class EventService {
         event.setSeverePallor(req.severePallor());
         event.setRedFlagCodes(req.redFlagCodes() != null ? new ArrayList<>(req.redFlagCodes()) : new ArrayList<>());
         event.setNotes(req.notes());
+        event.setDetails(req.details());
 
         PatientEvent saved = eventRepository.save(event);
 

@@ -80,6 +80,73 @@ public class RiskSnapshot {
         public void setImputedDefaults(List<String> imputedDefaults) { this.imputedDefaults = imputedDefaults; }
     }
 
+    public static class Citation {
+        private String chunkId;
+        private String source;
+        private Integer page;
+        private String excerpt;
+
+        public Citation() {}
+        public Citation(String chunkId, String source, Integer page, String excerpt) {
+            this.chunkId = chunkId;
+            this.source = source;
+            this.page = page;
+            this.excerpt = excerpt;
+        }
+
+        public String getChunkId() { return chunkId; }
+        public void setChunkId(String chunkId) { this.chunkId = chunkId; }
+        public String getSource() { return source; }
+        public void setSource(String source) { this.source = source; }
+        public Integer getPage() { return page; }
+        public void setPage(Integer page) { this.page = page; }
+        public String getExcerpt() { return excerpt; }
+        public void setExcerpt(String excerpt) { this.excerpt = excerpt; }
+    }
+
+    public static class RagExplanation {
+        private String headline;
+        private String combinedReasoning;
+        private String mlStatusPill; // ML live | ML cached | ML offline - using rule + cached context
+        private String whyItMatters;
+        private List<Citation> citations = new ArrayList<>();
+        private List<String> plainSteps = new ArrayList<>();
+        private String comparison;
+        private List<String> arithmeticSteps = new ArrayList<>();
+        private boolean grounded;
+        private boolean noGuidelineMatch;
+        private String sourceMode; // llm_rag | grounded_template | template_fallback
+        private String language; // en | mr | hi
+        private Instant generatedAt;
+
+        public String getHeadline() { return headline; }
+        public void setHeadline(String headline) { this.headline = headline; }
+        public String getCombinedReasoning() { return combinedReasoning; }
+        public void setCombinedReasoning(String combinedReasoning) { this.combinedReasoning = combinedReasoning; }
+        public String getMlStatusPill() { return mlStatusPill; }
+        public void setMlStatusPill(String mlStatusPill) { this.mlStatusPill = mlStatusPill; }
+        public String getWhyItMatters() { return whyItMatters; }
+        public void setWhyItMatters(String whyItMatters) { this.whyItMatters = whyItMatters; }
+        public List<Citation> getCitations() { return citations; }
+        public void setCitations(List<Citation> citations) { this.citations = citations; }
+        public List<String> getPlainSteps() { return plainSteps; }
+        public void setPlainSteps(List<String> plainSteps) { this.plainSteps = plainSteps; }
+        public String getComparison() { return comparison; }
+        public void setComparison(String comparison) { this.comparison = comparison; }
+        public List<String> getArithmeticSteps() { return arithmeticSteps; }
+        public void setArithmeticSteps(List<String> arithmeticSteps) { this.arithmeticSteps = arithmeticSteps; }
+        public boolean isGrounded() { return grounded; }
+        public void setGrounded(boolean grounded) { this.grounded = grounded; }
+        public boolean isNoGuidelineMatch() { return noGuidelineMatch; }
+        public void setNoGuidelineMatch(boolean noGuidelineMatch) { this.noGuidelineMatch = noGuidelineMatch; }
+        public String getSourceMode() { return sourceMode; }
+        public void setSourceMode(String sourceMode) { this.sourceMode = sourceMode; }
+        public String getLanguage() { return language; }
+        public void setLanguage(String language) { this.language = language; }
+        public Instant getGeneratedAt() { return generatedAt; }
+        public void setGeneratedAt(Instant generatedAt) { this.generatedAt = generatedAt; }
+    }
+
     @Id
     private String id;
     @Indexed
@@ -92,6 +159,7 @@ public class RiskSnapshot {
     private String summaryReason;
     private String rulesVersion;
     private MlSecondOpinion mlSecondOpinion;
+    private RagExplanation explanation;
     @Indexed
     private Instant computedAt;
 
@@ -115,6 +183,8 @@ public class RiskSnapshot {
     public void setRulesVersion(String rulesVersion) { this.rulesVersion = rulesVersion; }
     public MlSecondOpinion getMlSecondOpinion() { return mlSecondOpinion; }
     public void setMlSecondOpinion(MlSecondOpinion mlSecondOpinion) { this.mlSecondOpinion = mlSecondOpinion; }
+    public RagExplanation getExplanation() { return explanation; }
+    public void setExplanation(RagExplanation explanation) { this.explanation = explanation; }
     public Instant getComputedAt() { return computedAt; }
     public void setComputedAt(Instant computedAt) { this.computedAt = computedAt; }
 }

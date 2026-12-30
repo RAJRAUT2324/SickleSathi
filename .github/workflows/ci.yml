@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master, integration/merge-all, feature/platform-v3 ]
+  pull_request:
+    branches: [ main, master, integration/merge-all ]
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Run Spring Boot tests
+        run: mvn -B -f backend/pom.xml test
+
+  ml-service-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r ml-service/requirements.txt
+      - name: Run ML & RAG tests
+        working-directory: ml-service
+        run: pytest test_app.py
+
+  frontend-builds:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [ frontend-landing, frontend-asha, frontend-doctor ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - name: Install & Build ${{ matrix.app }}
+        working-directory: ${{ matrix.app }}
+        run: npm ci && npm run build

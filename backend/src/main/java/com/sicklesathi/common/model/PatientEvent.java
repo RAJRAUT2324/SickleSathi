@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Document(collection = "events")
 @CompoundIndex(name = "patient_eventDate_idx", def = "{'patientId': 1, 'eventDate': -1}")
@@ -22,6 +23,8 @@ public class PatientEvent {
     public static final String TYPE_REFERRAL = "referral";
     public static final String TYPE_BREATHLESSNESS = "breathlessness";
     public static final String TYPE_PALLOR = "pallor";
+    public static final String TYPE_DOCTOR_VISIT = "DOCTOR_VISIT";
+    public static final String TYPE_HOME_CHECK = "HOME_CHECK";
 
     @Id
     private String id;
@@ -34,6 +37,8 @@ public class PatientEvent {
     private Integer severity; // 0-10
     private String missedDoseReason; // forgot | stockout
     private String recordedBy;
+    private String recordedByRole; // ASHA | DOCTOR | PHC_NURSE | ADMIN
+    private String source; // ASHA_PORTAL | DOCTOR_PORTAL
     private boolean syncedFromOffline;
     @Indexed(unique = true, sparse = true)
     private String clientEventId;
@@ -45,6 +50,9 @@ public class PatientEvent {
     private boolean severePallor;
     private List<String> redFlagCodes = new ArrayList<>();
     private String notes;
+    private Map<String, Object> details;
+    private String voiceTranscript;
+    private String voiceLang;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -62,6 +70,10 @@ public class PatientEvent {
     public void setMissedDoseReason(String missedDoseReason) { this.missedDoseReason = missedDoseReason; }
     public String getRecordedBy() { return recordedBy; }
     public void setRecordedBy(String recordedBy) { this.recordedBy = recordedBy; }
+    public String getRecordedByRole() { return recordedByRole; }
+    public void setRecordedByRole(String recordedByRole) { this.recordedByRole = recordedByRole; }
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
     public boolean isSyncedFromOffline() { return syncedFromOffline; }
     public void setSyncedFromOffline(boolean syncedFromOffline) { this.syncedFromOffline = syncedFromOffline; }
     public String getClientEventId() { return clientEventId; }
@@ -78,4 +90,10 @@ public class PatientEvent {
     public void setRedFlagCodes(List<String> redFlagCodes) { this.redFlagCodes = redFlagCodes; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public Map<String, Object> getDetails() { return details; }
+    public void setDetails(Map<String, Object> details) { this.details = details; }
+    public String getVoiceTranscript() { return voiceTranscript; }
+    public void setVoiceTranscript(String voiceTranscript) { this.voiceTranscript = voiceTranscript; }
+    public String getVoiceLang() { return voiceLang; }
+    public void setVoiceLang(String voiceLang) { this.voiceLang = voiceLang; }
 }

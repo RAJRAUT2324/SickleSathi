@@ -1,5 +1,8 @@
 {
-  "model_version": "1.0.0-synthetic",
+  "model_version": "2.0.0-synthetic-calibrated",
+  "selected_model": "logistic_regression",
+  "calibration_method": "isotonic",
+  "decision_threshold": 0.35,
   "target": "crisis_within_72h",
   "feature_columns": [
     "temperature_c",
@@ -61,24 +64,87 @@
     "HbS_beta_thal": "HbS_beta_thal"
   },
   "numeric_medians": {
-    "temperature_c": 27.9,
-    "humidity": 59.9,
-    "rainfall_mm": 0.0,
-    "aqi": 89.0,
-    "pm25": 40.8,
+    "temperature_c": 29.2,
+    "humidity": 54.05,
+    "rainfall_mm": 0.8,
+    "aqi": 95.4,
+    "pm25": 42.5,
     "weather_change": 0.0,
-    "hydration_status": 0.0,
+    "hydration_status": 1.0,
     "pain_score": 3.0,
     "fatigue_level": 1.0,
-    "body_temperature_c": 36.9,
-    "spo2": 94.4,
-    "physical_activity": 1.0,
+    "body_temperature_c": 36.7,
+    "spo2": 95.5,
+    "physical_activity": 2.0,
     "fever_reported": 0.0,
     "infection_symptoms": 0.0,
-    "previous_crises_12m": 2.0,
-    "previous_hospitalizations": 1.0,
+    "previous_crises_12m": 1.0,
+    "previous_hospitalizations": 0.0,
     "treatment_adherence": 1.0,
-    "age": 22.0
+    "age": 21.0
   },
-  "note": "Fitted on backend/models/sicklesathi_synthetic_20000_with_symptoms.csv using scikit-learn 1.8.0 (RandomForestClassifier pipeline). POST /predict accepts either these 19 exact model fields or the 13 ASHA portal domain fields (mapping equivalents and imputing uncollected features with numeric_medians)."
+  "cv_5fold": {
+    "logistic_regression": {
+      "roc_auc_mean": 0.6342,
+      "roc_auc_std": 0.015
+    },
+    "random_forest": {
+      "roc_auc_mean": 0.6235,
+      "roc_auc_std": 0.0083
+    },
+    "gradient_boosting": {
+      "roc_auc_mean": 0.6303,
+      "roc_auc_std": 0.0138
+    }
+  },
+  "test_metrics": {
+    "accuracy": 0.7712,
+    "precision": 0.4591,
+    "recall": 0.177,
+    "f1": 0.2555,
+    "roc_auc": 0.6471,
+    "pr_auc": 0.3327,
+    "brier": 0.1643
+  },
+  "test_metrics_95ci": {
+    "accuracy": [
+      0.7582,
+      0.784
+    ],
+    "precision": [
+      0.4061,
+      0.5088
+    ],
+    "recall": [
+      0.1512,
+      0.2014
+    ],
+    "f1": [
+      0.2209,
+      0.286
+    ],
+    "roc_auc": [
+      0.6262,
+      0.6676
+    ],
+    "pr_auc": [
+      0.3067,
+      0.357
+    ],
+    "brier": [
+      0.1573,
+      0.171
+    ]
+  },
+  "confusion_matrix": [
+    [
+      2928,
+      185
+    ],
+    [
+      730,
+      157
+    ]
+  ],
+  "note": "Trained on regenerated latent-risk synthetic dataset scd_latent_risk_20000.csv. NOT clinical performance."
 }

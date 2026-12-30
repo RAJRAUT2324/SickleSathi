@@ -320,9 +320,7 @@ export function AnalyticsPage() {
                         </TableCell>
                         <TableCell>
                           <Badge variant="primary">
-                            {p.trimester
-                              ? t('common.trimester', { num: p.trimester })
-                              : t('common.pregnant')}
+                            {t('common.pregnant')}
                           </Badge>
                         </TableCell>
                         <TableCell>

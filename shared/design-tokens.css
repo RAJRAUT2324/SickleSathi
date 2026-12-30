@@ -42,7 +42,7 @@
   --ss-shadow-card: 0 1px 3px rgba(17, 24, 39, 0.05), 0 1px 2px rgba(17, 24, 39, 0.03);
 
   /* Layout */
-  --ss-max-width: 1200px;
+  --ss-max-width: 1360px;
   --ss-touch-min: 44px;
 }
 
@@ -73,4 +73,75 @@
 :focus-visible {
   outline: 2px solid var(--ss-brand);
   outline-offset: 2px;
+}
+
+/* OLED Field Mode — High-contrast pure black theme for night/low-light field work */
+[data-theme='oled'] {
+  --ss-bg: #000000;
+  --ss-surface: #0b0b0e;
+  --ss-border: #2a2a32;
+  --ss-text: #f9fafb;
+  --ss-text-secondary: #a1a1aa;
+
+  --ss-brand: #e11d48;
+  --ss-brand-hover: #f43f5e;
+  --ss-brand-tint: #2a0d16;
+
+  --ss-risk-redflag: #ff4d4f;
+  --ss-risk-redflag-bg: #2a0a0d;
+  --ss-risk-redflag-border: #991b1b;
+
+  --ss-risk-high: #f87171;
+  --ss-risk-high-bg: #260d10;
+  --ss-risk-high-border: #7f1d1d;
+
+  --ss-risk-moderate: #fbbf24;
+  --ss-risk-moderate-bg: #241a04;
+  --ss-risk-moderate-border: #92400e;
+
+  --ss-risk-low: #4ade80;
+  --ss-risk-low-bg: #052211;
+  --ss-risk-low-border: #166534;
+
+  --ss-shadow-card: 0 0 0 1px #2a2a32;
+  color-scheme: dark;
+}
+
+[data-theme='oled'] .bg-white {
+  background-color: var(--ss-bg) !important;
+}
+
+[data-theme='oled'] .bg-surface {
+  background-color: var(--ss-surface) !important;
+}
+
+[data-theme='oled'] .text-ink {
+  color: var(--ss-text) !important;
+}
+
+[data-theme='oled'] .text-ink-secondary {
+  color: var(--ss-text-secondary) !important;
+}
+
+[data-theme='oled'] .border-border {
+  border-color: var(--ss-border) !important;
+}
+
+/* Ensure legacy slate/neutral utilities stay legible in OLED Field Mode */
+[data-theme='oled'] .bg-slate-50,
+[data-theme='oled'] .bg-slate-100 {
+  background-color: var(--ss-surface) !important;
+}
+[data-theme='oled'] .border-slate-200,
+[data-theme='oled'] .border-slate-300 {
+  border-color: var(--ss-border) !important;
+}
+[data-theme='oled'] .text-slate-900,
+[data-theme='oled'] .text-slate-800,
+[data-theme='oled'] .text-slate-700 {
+  color: var(--ss-text) !important;
+}
+[data-theme='oled'] .text-slate-600,
+[data-theme='oled'] .text-slate-500 {
+  color: var(--ss-text-secondary) !important;
 }

@@ -1,218 +1,373 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Phone, ChevronRight, PlusCircle, ShieldAlert, AlertTriangle, Users, Baby } from 'lucide-react';
-import { api, getStoredAuth } from '../lib/api';
-import { offlineDb } from '../lib/db';
-import { PriorityListItem } from '../types';
-import { RiskBadge } from '../components/RiskBadge';
-import { AlertBox, Card, EmptyState, Select, Skeleton } from '../components/ui';
+import {
+  CheckCircle2,
+  CloudSun,
+  Phone,
+  PlusCircle,
+  ShieldAlert,
+  Users,
+} from 'lucide-react';
+import { api, getStoredAuth, isEffectivelyOnline } from '../lib/api';
+import { enqueueOfflineEvent, offlineDb } from '../lib/db';
+import { PriorityListItem, WeatherContext } from '../types';
+import { AlertBox, EmptyState, Skeleton } from '../components/ui';
 
-const VILLAGES = ['ALL', 'Wardha', 'Nagpur (rural)', 'Gadchiroli', 'Chandrapur'];
-const RISK_LEVELS = ['ALL', 'RED_FLAG', 'HIGH', 'MODERATE', 'LOW'];
+type TodayFilter = 'ALL' | 'URGENT' | 'PENDING' | 'DONE';
 
 export function PriorityListPage() {
   const { t } = useTranslation();
   const auth = getStoredAuth();
+  const urgentSectionRef = useRef<HTMLDivElement | null>(null);
+
   const [patients, setPatients] = useState<PriorityListItem[]>([]);
-  const [village, setVillage] = useState('ALL');
-  const [riskLevel, setRiskLevel] = useState('ALL');
+  const [weather, setWeather] = useState<WeatherContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<TodayFilter>('ALL');
+  const [doneIds, setDoneIds] = useState<Record<string, boolean>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const loadList = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setPatients(await api.getPriorityList(village, riskLevel));
+      const [list, wx] = await Promise.all([
+        api.getPriorityList(),
+        api.getWeather(auth?.district, auth?.village).catch(() => null),
+      ]);
+      setPatients(list);
+      if (wx) setWeather(wx);
     } catch (err) {
       const cached = await offlineDb.cachedPriorityList.toArray();
       if (cached.length > 0) {
-        setPatients(
-          cached.filter((p) => {
-            const mv = village === 'ALL' || p.village.toLowerCase() === village.toLowerCase();
-            const mr = riskLevel === 'ALL' || p.level === riskLevel;
-            return mv && mr;
-          })
-        );
+        setPatients(cached);
       } else {
-        setError(err instanceof Error ? err.message : 'Unable to load priority list');
+        setError(err instanceof Error ? err.message : 'Unable to load today plan');
       }
     } finally {
       setLoading(false);
     }
-  }, [village, riskLevel]);
+  }, [auth?.district, auth?.village]);
 
   useEffect(() => {
-    loadList();
-    const onSynced = () => loadList();
+    loadData();
+    const onSynced = () => loadData();
     window.addEventListener('sicklesathi:synced', onSynced);
     return () => window.removeEventListener('sicklesathi:synced', onSynced);
-  }, [loadList]);
+  }, [loadData]);
 
-  const referNowCount = patients.filter((p) => p.level === 'RED_FLAG').length;
-  const highRiskCount = patients.filter((p) => p.level === 'HIGH').length;
-  const dueTodayCount = patients.reduce((acc, p) => acc + (p.openTaskCount > 0 ? 1 : 0), 0);
+  // Keep only urgent / red-flag, elevated score, or due-task patients on Today screen
+  const dueTodayPatients = useMemo(() => {
+    return patients.filter(
+      (p) =>
+        p.level === 'RED_FLAG' ||
+        p.level === 'HIGH' ||
+        p.openTaskCount > 0 ||
+        p.isPregnant ||
+        p.score > 0
+    );
+  }, [patients]);
+
+  const urgentCount = useMemo(
+    () => patients.filter((p) => p.level === 'RED_FLAG').length,
+    [patients]
+  );
+
+  const visibleList = useMemo(() => {
+    if (filter === 'URGENT') return dueTodayPatients.filter((p) => p.level === 'RED_FLAG');
+    if (filter === 'PENDING') return dueTodayPatients.filter((p) => !doneIds[p.patientId]);
+    if (filter === 'DONE') return dueTodayPatients.filter((p) => Boolean(doneIds[p.patientId]));
+    return dueTodayPatients;
+  }, [dueTodayPatients, filter, doneIds]);
+
+  const handleMarkVisited = async (p: PriorityListItem) => {
+    setBusyId(p.patientId);
+    setToast(null);
+    const payload = {
+      patientId: p.patientId,
+      type: 'visit',
+      eventDate: new Date().toISOString().slice(0, 10),
+      syncedFromOffline: !isEffectivelyOnline(),
+      clientEventId: `visit-${p.patientId}-${Date.now()}`,
+      notes: 'Home visit marked completed from Today plan.',
+    };
+    try {
+      if (!isEffectivelyOnline()) {
+        await enqueueOfflineEvent(payload, [], p.name);
+        window.dispatchEvent(new CustomEvent('sicklesathi:queue-updated'));
+        setToast(t('savedLocally'));
+      } else {
+        await api.createEvent(payload);
+        setToast(`Visit logged for ${p.name}.`);
+      }
+      setDoneIds((prev) => ({ ...prev, [p.patientId]: true }));
+    } catch {
+      await enqueueOfflineEvent(payload, [], p.name);
+      window.dispatchEvent(new CustomEvent('sicklesathi:queue-updated'));
+      setDoneIds((prev) => ({ ...prev, [p.patientId]: true }));
+      setToast(t('savedLocally'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const scrollToUrgent = () => {
+    setFilter('URGENT');
+    urgentSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Greeting Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-5 asha-fade-up">
+      {/* Compact Greeting + Tiny Inline Weather Pill */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="ss-heading-accent font-heading text-[28px] font-bold text-ink">
-            {auth ? `${t('greeting', 'Hello')}, ${auth.name.split(' ')[0]}` : t('tabToday', 'Today')}
-          </h1>
-          <p className="mt-2 text-sm text-ink-secondary">
-            {auth ? `${auth.village} · ` : ''}{t('weightsDisclaimer')}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-heading text-2xl sm:text-[28px] font-bold" style={{ color: 'var(--asha-text)' }}>
+              {t('tabToday', 'Today')}
+            </h1>
+            {weather && weather.available && weather.temperatureC !== null && (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
+                style={{
+                  backgroundColor: 'var(--asha-primary-tint)',
+                  border: '1px solid #99F6E4',
+                  color: 'var(--asha-primary)',
+                }}
+              >
+                <CloudSun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {weather.temperatureC.toFixed(1)}°C
+                  {weather.humidityPct !== null ? ` · ${Math.round(weather.humidityPct)}%` : ''}
+                </span>
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-sm" style={{ color: 'var(--asha-text-secondary)' }}>
+            {auth?.village ? `${auth.village} · ` : ''}
+            {new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
           </p>
         </div>
-        <Link to="/events/new" className="btn-primary">
-          <PlusCircle className="h-5 w-5" />
-          {t('navAddEvent')}
+
+        <Link to="/events/new" className="btn-primary text-sm px-4">
+          <PlusCircle className="h-4 w-4 shrink-0" />
+          <span>{t('navAddEvent', 'Log Visit')}</span>
         </Link>
       </div>
 
-      {/* Summary Strip */}
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
-        <Card className="p-4 border-l-4 border-l-risk-redflag">
-          <div className="text-xs sm:text-sm font-medium text-ink-secondary">{t('referNow', 'Refer now')}</div>
-          <div className="mt-1 font-heading text-2xl sm:text-[28px] font-bold text-risk-redflag">{referNowCount}</div>
-        </Card>
-        <Card className="p-4 border-l-4 border-l-risk-high">
-          <div className="text-xs sm:text-sm font-medium text-ink-secondary">{t('riskHigh')}</div>
-          <div className="mt-1 font-heading text-2xl sm:text-[28px] font-bold text-risk-high">{highRiskCount}</div>
-        </Card>
-        <Card className="p-4 border-l-4 border-l-brand">
-          <div className="text-xs sm:text-sm font-medium text-ink-secondary">{t('dueToday', 'Due today')}</div>
-          <div className="mt-1 font-heading text-2xl sm:text-[28px] font-bold text-ink">{dueTodayCount}</div>
-        </Card>
+      {/* Top Compact Summary Strip (ONLY 3 Clean Cards) */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="clinical-card p-3.5 sm:p-4">
+          <p className="text-[11px] sm:text-xs font-semibold" style={{ color: 'var(--asha-text-secondary)' }}>
+            Today&apos;s Visits
+          </p>
+          <p className="mt-1 font-heading text-2xl sm:text-3xl font-bold" style={{ color: 'var(--asha-text)' }}>
+            {dueTodayPatients.length}
+          </p>
+        </div>
+
+        <Link to="/patients" className="clinical-card asha-lift p-3.5 sm:p-4 block">
+          <p className="text-[11px] sm:text-xs font-semibold" style={{ color: 'var(--asha-text-secondary)' }}>
+            Total Under Care
+          </p>
+          <p className="mt-1 font-heading text-2xl sm:text-3xl font-bold" style={{ color: 'var(--asha-primary)' }}>
+            {patients.length}
+          </p>
+        </Link>
+
+        <button
+          type="button"
+          onClick={scrollToUrgent}
+          className="clinical-card asha-lift asha-lift-urgent p-3.5 sm:p-4 text-left"
+          style={{ borderLeft: '4px solid #B91C1C' }}
+        >
+          <p className="text-[11px] sm:text-xs font-bold" style={{ color: 'var(--asha-safety)' }}>
+            Urgent / Red Flag
+          </p>
+          <p className="mt-1 font-heading text-2xl sm:text-3xl font-bold" style={{ color: 'var(--asha-safety)' }}>
+            {urgentCount}
+          </p>
+        </button>
       </div>
 
-      {/* Filters */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="village-filter" className="block text-xs font-semibold text-ink-secondary mb-1">
-            {t('villageFilter')}
-          </label>
-          <Select id="village-filter" value={village} onChange={(e) => setVillage(e.target.value)}>
-            {VILLAGES.map((v) => (
-              <option key={v} value={v}>
-                {v === 'ALL' ? t('allVillages') : v}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <label htmlFor="risk-filter" className="block text-xs font-semibold text-ink-secondary mb-1">
-            {t('riskFilter')}
-          </label>
-          <Select id="risk-filter" value={riskLevel} onChange={(e) => setRiskLevel(e.target.value)}>
-            {RISK_LEVELS.map((r) => (
-              <option key={r} value={r}>
-                {r === 'ALL'
-                  ? t('allRisks')
-                  : r === 'RED_FLAG'
-                  ? t('referImmediately')
-                  : r === 'HIGH'
-                  ? t('riskHigh')
-                  : r === 'MODERATE'
-                  ? t('riskModerate')
-                  : t('riskLow')}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </div>
+      {toast && <AlertBox variant="success">{toast}</AlertBox>}
 
-      {error && <AlertBox variant="danger">{error}</AlertBox>}
-
-      {loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <Card key={i} className="p-5 space-y-2">
-              <Skeleton className="h-5 w-44" />
-              <Skeleton className="h-4 w-64" />
-            </Card>
-          ))}
+      {/* ONE Unified "Today's Visit List" */}
+      <section ref={urgentSectionRef} className="space-y-3 scroll-mt-20">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-heading text-lg font-bold" style={{ color: 'var(--asha-text)' }}>
+            Today&apos;s Visit List
+          </h2>
+          <div
+            className="inline-flex flex-wrap items-center gap-1 rounded-[10px] p-0.5"
+            style={{ backgroundColor: 'var(--asha-surface)', border: '1.5px solid var(--asha-border)' }}
+          >
+            {(
+              [
+                { id: 'ALL', label: `All Today (${dueTodayPatients.length})` },
+                { id: 'URGENT', label: `Urgent (${urgentCount})` },
+                { id: 'PENDING', label: 'Pending' },
+                { id: 'DONE', label: 'Done' },
+              ] as const
+            ).map((pill) => {
+              const active = filter === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setFilter(pill.id)}
+                  style={{
+                    backgroundColor: active
+                      ? pill.id === 'URGENT'
+                        ? '#B91C1C'
+                        : '#0F766E'
+                      : 'transparent',
+                    color: active ? '#FFFFFF' : 'var(--asha-text-secondary)',
+                  }}
+                  className="rounded-[7px] px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap"
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      ) : patients.length === 0 ? (
-        <EmptyState icon={<Users className="h-6 w-6" />} title={t('noPatients')} />
-      ) : (
-        <div className="space-y-3">
-          {patients.map((p) => (
-            <Card
-              key={p.patientId}
-              className={`p-4 sm:p-5 space-y-3 ${
-                p.level === 'RED_FLAG' ? 'border-2 border-risk-redflag' : 'border border-border'
-              }`}
-            >
-              <Link to={`/patients/${p.patientId}`} className="flex items-start justify-between gap-3 group">
-                <div className="min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-heading text-lg font-bold text-ink group-hover:text-brand ss-transition">
-                      {p.name}
+
+        {loading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        ) : error ? (
+          <AlertBox variant="danger">{error}</AlertBox>
+        ) : visibleList.length === 0 ? (
+          <EmptyState
+            icon={<Users className="h-7 w-7" />}
+            title="No visits in this view"
+            description="Low-risk routine patients with no visits due today are available in the Patients tab."
+          />
+        ) : (
+          <div className="space-y-3">
+            {visibleList.map((p) => {
+              const isRed = p.level === 'RED_FLAG';
+              const isDone = Boolean(doneIds[p.patientId]);
+              const shortReason =
+                (isRed && p.redFlagReasons?.length ? p.redFlagReasons[0] : p.reason) ||
+                'Routine follow-up due';
+
+              return (
+                <article
+                  key={p.patientId}
+                  className={`clinical-card asha-lift p-4 space-y-3 ${isRed ? 'asha-lift-urgent' : ''}`}
+                  style={{
+                    borderLeft: isRed
+                      ? '5px solid #B91C1C'
+                      : p.level === 'HIGH'
+                      ? '4px solid #B45309'
+                      : '1.5px solid var(--asha-border)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          to={`/patients/${p.patientId}`}
+                          className="font-heading text-base font-bold hover:underline"
+                          style={{ color: 'var(--asha-text)' }}
+                        >
+                          {p.name}
+                        </Link>
+                        {isRed ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
+                            style={{ backgroundColor: '#B91C1C' }}
+                          >
+                            <span className="asha-pulse-dot" style={{ color: '#FFFFFF', width: '6px', height: '6px' }} aria-hidden="true" />
+                            Refer Now
+                          </span>
+                        ) : (
+                          <span
+                            className="rounded-full px-2 py-0.5 text-[11px] font-bold"
+                            style={{
+                              backgroundColor: p.level === 'HIGH' ? '#FFFBEB' : 'var(--asha-primary-tint)',
+                              color: p.level === 'HIGH' ? '#B45309' : 'var(--asha-primary)',
+                            }}
+                          >
+                            {p.level} · {p.score}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs sm:text-sm truncate" style={{ color: 'var(--asha-text-secondary)' }}>
+                        {shortReason}
+                      </p>
+                    </div>
+
+                    <span className="text-[11px] font-medium whitespace-nowrap" style={{ color: 'var(--asha-text-secondary)' }}>
+                      {p.age}y · {p.village}
                     </span>
-                    <RiskBadge level={p.level} />
                   </div>
-                  <p className="text-sm text-ink-secondary">
-                    {p.age} {t('ageYears')} · {p.sex} · {p.village} · {p.syntheticId}
-                  </p>
-                  <p className="text-base text-ink">{p.reason}</p>
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium pt-0.5">
-                    {p.level !== 'RED_FLAG' && (
-                      <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-ink-secondary">
-                        {t('score')}: {p.score}
-                      </span>
-                    )}
-                    {p.isPregnant && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-tint px-2.5 py-0.5 text-brand">
-                        <Baby className="h-3.5 w-3.5" />
-                        {t('pregnant')} {p.trimester ? `T${p.trimester}` : ''}
-                      </span>
-                    )}
-                    {p.hasUnscreenedSiblings && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-risk-moderateBg px-2.5 py-0.5 text-risk-moderate">
-                        <Users className="h-3.5 w-3.5" />
-                        {t('unscreenedSiblings')}
-                      </span>
-                    )}
-                    {p.activeReferralEscalated && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-risk-redflagBg px-2.5 py-0.5 text-risk-redflag">
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                        {t('escalated')}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <ChevronRight className="h-5 w-5 text-ink-secondary group-hover:text-brand shrink-0 mt-1" />
-              </Link>
 
-              {/* Bordered Red-Flag Action Strip */}
-              {p.level === 'RED_FLAG' && (
-                <div className="rounded-control border border-red-200 bg-risk-redflagBg p-3 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-risk-redflag">
-                    <ShieldAlert className="h-4 w-4 shrink-0" />
-                    <span>{t('referImmediately')}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <a href="tel:108" className="btn-danger text-sm px-3.5 py-2">
-                      <Phone className="h-4 w-4" />
-                      {t('call108')}
-                    </a>
-                    <a
-                      href={`tel:${p.phcPhone || '108'}`}
-                      className="btn-secondary border-risk-redflag text-risk-redflag text-sm px-3.5 py-2"
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <Link
+                      to={`/events/new?patientId=${encodeURIComponent(p.patientId)}`}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] px-3 text-xs font-bold text-white transition-colors"
+                      style={{ backgroundColor: isRed ? '#B91C1C' : '#0F766E' }}
                     >
-                      <Phone className="h-4 w-4" />
-                      {t('callPhc')}
-                    </a>
+                      {isRed && <ShieldAlert className="h-3.5 w-3.5 shrink-0" />}
+                      <span>Start Visit</span>
+                    </Link>
+
+                    {isRed && (
+                      <>
+                        <a
+                          href="tel:108"
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-[8px] px-3 text-xs font-bold"
+                          style={{ border: '1.5px solid #B91C1C', color: '#B91C1C', backgroundColor: '#FEF2F2' }}
+                        >
+                          <Phone className="h-3.5 w-3.5 shrink-0" />
+                          <span>Call 108</span>
+                        </a>
+                        <a
+                          href={`tel:${p.phcPhone || '108'}`}
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-[8px] px-3 text-xs font-semibold"
+                          style={{ border: '1.5px solid var(--asha-border)', color: 'var(--asha-text)', backgroundColor: 'var(--asha-surface)' }}
+                        >
+                          <Phone className="h-3.5 w-3.5 shrink-0" />
+                          <span>Call PHC</span>
+                        </a>
+                      </>
+                    )}
+
+                    {!isRed && !isDone && (
+                      <button
+                        type="button"
+                        disabled={busyId === p.patientId}
+                        onClick={() => handleMarkVisited(p)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] px-3 text-xs font-semibold"
+                        style={{ border: '1.5px solid #0F766E', color: '#0F766E', backgroundColor: 'var(--asha-primary-tint)' }}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                        <span>{busyId === p.patientId ? 'Saving...' : 'Mark Done'}</span>
+                      </button>
+                    )}
+
+                    <Link
+                      to={`/patients/${p.patientId}`}
+                      className="ml-auto text-xs font-semibold hover:underline"
+                      style={{ color: 'var(--asha-primary)' }}
+                    >
+                      Open Profile →
+                    </Link>
                   </div>
-                </div>
-              )}
-            </Card>
-          ))}
-        </div>
-      )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

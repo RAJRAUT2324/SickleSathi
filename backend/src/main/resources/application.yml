@@ -20,6 +20,13 @@ sicklesathi:
   ml:
     base-url: ${ML_SERVICE_URL:http://localhost:8000}
     timeout-ms: ${ML_TIMEOUT_MS:2000}
+    rag-timeout-ms: ${RAG_TIMEOUT_MS:6000}
+  asha:
+    allow-broader-scope: ${ASHA_ALLOW_BROADER_SCOPE:true}
+  weather:
+    base-url: ${OPEN_METEO_BASE_URL:https://api.open-meteo.com}
+    cache-ttl-minutes: ${WEATHER_CACHE_TTL_MINUTES:45}
+    timeout-ms: ${WEATHER_TIMEOUT_MS:3500}
   rules:
     path: ${RULES_PATH:../docs/rules.json}
   cors:
@@ -27,6 +34,7 @@ sicklesathi:
   seed:
     enabled: ${SEED_ON_STARTUP:false}
     asha-password: ${DEMO_ASHA_PASSWORD:}
+    nurse-password: ${DEMO_NURSE_PASSWORD:}
     doctor-password: ${DEMO_DOCTOR_PASSWORD:}
     admin-password: ${DEMO_ADMIN_PASSWORD:}
 

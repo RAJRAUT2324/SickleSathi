@@ -6,7 +6,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 @Document(collection = "users")
 public class User {
-    public enum Role { ASHA, DOCTOR, ADMIN }
+    public enum Role { ASHA, PHC_NURSE, DOCTOR, ADMIN }
 
     @Id
     private String id;
@@ -19,6 +19,12 @@ public class User {
     private String district;
     private String language = "en";
     private String passwordHash;
+    private String phone;
+    private String email;
+    private boolean emailAlertsEnabled = true;
+    private String pendingVillage;
+    private String pendingPhc;
+    private java.time.Instant pendingApprovalAt;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -38,4 +44,16 @@ public class User {
     public void setLanguage(String language) { this.language = language; }
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+    public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
+    public boolean isEmailAlertsEnabled() { return emailAlertsEnabled; }
+    public void setEmailAlertsEnabled(boolean emailAlertsEnabled) { this.emailAlertsEnabled = emailAlertsEnabled; }
+    public String getPendingVillage() { return pendingVillage; }
+    public void setPendingVillage(String pendingVillage) { this.pendingVillage = pendingVillage; }
+    public String getPendingPhc() { return pendingPhc; }
+    public void setPendingPhc(String pendingPhc) { this.pendingPhc = pendingPhc; }
+    public java.time.Instant getPendingApprovalAt() { return pendingApprovalAt; }
+    public void setPendingApprovalAt(java.time.Instant pendingApprovalAt) { this.pendingApprovalAt = pendingApprovalAt; }
 }

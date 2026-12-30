@@ -1,4 +1,4 @@
-export type UserRole = 'ASHA' | 'DOCTOR' | 'ADMIN';
+export type UserRole = 'ASHA' | 'PHC_NURSE' | 'DOCTOR' | 'ADMIN';
 export type Genotype = 'SS' | 'SC' | 'Sbeta0';
 export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'RED_FLAG';
 export type TaskType = 'overdue_visit' | 'missed_dose' | 'cbc_due' | 'referral_followup';
