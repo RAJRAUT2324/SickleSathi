@@ -1,4 +1,5 @@
-# 🩸 SickleSathi
+# 🩸 SickleSathi 
+
 
 **Offline-first Sickle Cell Disease (SCD) care continuity for rural and tribal Maharashtra (Vidarbha).**
 
@@ -252,6 +253,12 @@ The following Databricks sidecar additions are currently kept **uncommitted** lo
 - `frontend-doctor/src/i18n/locales/{en,mr,hi}.json`
 
 ---
+##Proofs Of Work
+<img width="1246" height="832" alt="IBM_BOB" src="https://github.com/user-attachments/assets/a0eaad53-f3d2-4718-be9d-5152ff3354b3" />
+<img width="1344" height="758" alt="DATABRICKS" src="https://github.com/user-attachments/assets/9cddb43e-4e1a-4886-91dc-051fdf890be5" />
+<img width="1912" height="1022" alt="Screenshot 2026-12-31 185424" src="https://github.com/user-attachments/assets/4379f910-640d-4a3c-8fe1-66bf93991495" />
+
+
 
 ## 📄 License
 
